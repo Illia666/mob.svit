@@ -4691,3 +4691,13 @@ dialog[open] {
 .ms-benefit small {font-size:12px;color:#68616e;margin-top:4px;line-height:1.4;}
 @media(max-width:900px){.ms-benefits{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:480px){.ms-benefits{gap:8px;margin:12px 0 16px;}.ms-benefit{padding:10px 8px;gap:7px;}.ms-benefit-icon{flex-basis:32px;height:32px;border-radius:9px;}.ms-benefit-icon svg{width:20px;height:20px;}.ms-benefit strong{font-size:12px;}.ms-benefit small{font-size:11px;}}
+
+/* Обране та розумний пошук */
+.fav-toggle{position:absolute;top:8px;right:8px;z-index:3;width:36px;height:36px;border:1px solid #ddd;border-radius:50%;background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:pointer;}
+.fav-toggle svg,.fav-header svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;}
+.fav-toggle.selected{color:#e34a43}.fav-toggle.selected svg{fill:currentColor;}
+.smart-suggestions{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:1000;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 35px #0003;max-height:min(60vh,480px);overflow:auto;}
+.smart-suggestions[hidden]{display:none!important;}
+.smart-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:9px 12px;text-align:left;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--line);cursor:pointer;font:inherit;font-size:13px;}
+.smart-row img{width:44px;height:48px;object-fit:contain;background:white;border-radius:6px;}.smart-row b{white-space:nowrap;}.smart-row:hover,.smart-row:focus-visible,.smart-all:hover{background:var(--line);}.smart-all{width:100%;padding:12px;border:0;background:transparent;color:var(--acc-ink);font:inherit;cursor:pointer;}
+@media(max-width:960px){.top .fav-header{margin-left:auto;}.top .fav-header + .cart-btn{margin-left:0;}.fav-header .cart-label{display:none;}}

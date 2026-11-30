@@ -50,6 +50,17 @@ const plural = (n, f) => {
   const a = Math.abs(n) % 100, b = a % 10;
   return f[a > 10 && a < 20 ? 2 : b > 1 && b < 5 ? 1 : b === 1 ? 0 : 2];
 };
+const heartSVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
+let favorites = new Set();
+try { favorites = new Set(JSON.parse(localStorage.getItem('ms_favorites')||'[]').map(String)); } catch {}
+function favoriteHTML(p) { const on=favorites.has(String(p.id)); return `<button type="button" class="fav-toggle${on?' selected':''}" data-fav="${esc(p.id)}" aria-pressed="${on}" aria-label="${on?'Видалити з обраного':'Додати до обраного'}">${heartSVG}</button>`; }
+function syncFavorites(){ $('#favCount').textContent=favorites.size; document.querySelectorAll('[data-fav]').forEach(b=>{const on=favorites.has(b.dataset.fav);b.classList.toggle('selected',on);b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Видалити з обраного':'Додати до обраного');}); }
+$('#favBtn').addEventListener('click',()=>openCatalog({special:'favorites'}));
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.fav;favorites.has(id)?favorites.delete(id):favorites.add(id);try{localStorage.setItem('ms_favorites',JSON.stringify([...favorites]));}catch{}syncFavorites();if(st.special==='favorites'&&st.view==='catalog')refresh();},true);
+syncFavorites();
+function nearWord(a,b){ if(a===b)return true; if(Math.abs(a.length-b.length)>1)return false; if(a.length===b.length){const d=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i])d.push(i);return d.length===1||(d.length===2&&d[1]===d[0]+1&&a[d[0]]===b[d[1]]&&a[d[1]]===b[d[0]]);} if(a.length>b.length)[a,b]=[b,a];let i=0;while(i<a.length&&a[i]===b[i])i++;return a.slice(i)===b.slice(i+1); }
+const smartWords=new WeakMap();
+function smartMatches(pool,q){const tokens=q.toLowerCase().trim().split(/\s+/).filter(Boolean);const exact=pool.filter(p=>tokens.every(t=>p.s.includes(t)));if(exact.length||!tokens.length)return exact;return pool.filter(p=>tokens.every(t=>{if(p.s.includes(t))return true;if(t.length<4||/\d/.test(t))return false;let words=smartWords.get(p);if(!words){words=String(p.u+' '+(p.name||'')).toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];smartWords.set(p,words);}return words.some(w=>nearWord(t,w));}));}
 const PAGE = 36;
 const DAY = Math.floor(Date.now() / 864e5);
 const canHover = matchMedia('(hover: hover)').matches;
@@ -919,6 +930,7 @@ function freshPool() {
 }
 
 function list() {
+  if (st.special === "favorites") return makeGroups(DB.products.filter(p => favorites.has(String(p.id))));
   st.typeCounts = null;
   if (st.special === 'new') return makeGroups(freshPool().slice(0, 600), true);
   if (st.special === 'arrivals') return makeGroups(DB.products.filter((p) => p.available && isArrP(p)).sort((a, b) => b.ra - a.ra), true);
@@ -939,7 +951,7 @@ function list() {
   } else {
     const toks = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (toks.length) {
-      r = r.filter((p) => toks.every((t) => p.s.includes(t)));
+      r = smartMatches(r, st.q);
       if (toks.some((t) => /\d/.test(t))) {
         const m = parseModel(st.q);
         const hit = new Set(r.filter((p) => matchesModel(p, m, true)));
@@ -1022,6 +1034,7 @@ function cardHTML(g) {
       <img src="${esc(p.img)}" alt="${esc(g.nm)}" loading="lazy" decoding="async" width="300" height="400">
       <div class="ph">Фото відсутнє</div>
       <div class="badges">${badgesHTML(p)}</div>
+      ${favoriteHTML(p)}
     </div>
     <div class="sws${multi ? '' : ' is-empty'}" role="group" aria-label="Варіанти">${multi ? swatchesHTML(g) : ''}</div>
     <div class="meta">${meta}</div>
@@ -1045,6 +1058,7 @@ function updateCard(card, g) {
   thumb.classList.toggle('noimg', !p.img);
   if (p.img) img.src = p.img;
   $('.badges', card).innerHTML = badgesHTML(p);
+  $('.fav-toggle', card)?.replaceWith(Object.assign(document.createElement('template'), {innerHTML: favoriteHTML(p)}).content.firstElementChild);
   $('.price', card).innerHTML = priceHTML(p);
   const stock = $('.stock', card);
   stock.className = `stock ${p.available ? 'ok' : 'no'}`;
@@ -1072,6 +1086,7 @@ function bindGrid(el, getMap) {
     if (!card || card.classList.contains('sk')) return;
     const g = getMap().get(card.dataset.k);
     if (!g) return;
+    if (e.target.closest('.fav-toggle')) return;
     const sw = e.target.closest('.sw');
     if (sw) { g.i = +sw.dataset.i; updateCard(card, g); return; }
     if (e.target.closest('.sw-more')) { openProduct(g); return; }
@@ -1200,7 +1215,7 @@ function renderFacets() {
 
 function updateHead() {
   let title = 'Усі товари', note = '';
-  if (st.special === 'new') {
+  if (st.special === 'favorites') { title = 'Обране'; } else if (st.special === 'new') {
     title = 'Новинки';
     note = realNew ? `Додано за останні ${NEW_DAYS} днів, далі — найновіші позиції каталогу.` : 'Найновіші позиції каталогу.';
   } else if (st.special === 'arrivals') {
@@ -2405,25 +2420,29 @@ $('#order').addEventListener('submit', async (e) => {
    Пошук, фільтри, кнопки
    ==================================================================== */
 let timer;
-$('#q').addEventListener('input', (e) => {
-  clearTimeout(timer);
-  const v = e.target.value;
-  $('#clearSearch').hidden = !v;
-  timer = setTimeout(() => {
-    st.q = v.trim();
-    st.f = null; st.title = ''; st.special = ''; st.exactModel = ''; st.type = ''; st.cat = '';
-    FACET_RESET();
-    $('#cat').value = '';
-    st.view === 'catalog' ? refresh() : navigate('catalog');
-  }, 220);
-});
-$('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && st.view !== 'catalog') { st.q = e.target.value.trim(); navigate('catalog'); } });
-$('#clearSearch').addEventListener('click', () => {
-  $('#q').value = '';
-  $('#clearSearch').hidden = true;
-  st.q = '';
-  if (st.view === 'catalog') refresh();
-});
+const searchBox = $('#smartSuggestions');
+function hideSuggestions() { searchBox.hidden = true; $('#q').setAttribute('aria-expanded','false'); }
+function submitSmart() {
+  clearTimeout(timer); hideSuggestions();
+  const q = $('#q').value.trim();
+  openCatalog({q}); $('#q').value = q; $('#clearSearch').hidden = !q;
+}
+function showSuggestions() {
+  const q = $('#q').value.trim();
+  if (q.length < 2 || document.activeElement !== $('#q')) return hideSuggestions();
+  const matches = smartMatches(DB.products.filter(p=>p.available),q);
+  const seen = new Set(); const rows = [];
+  for (const p of matches) { if(seen.has(p.k)) continue; seen.add(p.k); rows.push(p); if(rows.length===6) break; }
+  searchBox.innerHTML = rows.map(p=>`<button type="button" class="smart-row" data-smart-id="${esc(p.id)}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span></span>'}<span>${esc(p.u)}</span><b>${money(p.price)}</b></button>`).join('') + `<button type="button" class="smart-all">${rows.length?'Усі результати':'Нічого не знайдено — переглянути каталог'}</button>`;
+  searchBox.hidden=false; $('#q').setAttribute('aria-expanded','true');
+}
+$('#q').addEventListener('input', () => { clearTimeout(timer); $('#clearSearch').hidden=!$('#q').value; hideSuggestions(); timer=setTimeout(()=>{showSuggestions(); if(!printDone) whenFull(showSuggestions);},220); });
+$('#q').addEventListener('focus',showSuggestions);
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitSmart();} if(e.key==='Escape')hideSuggestions(); if(e.key==='ArrowDown'&&!searchBox.hidden){e.preventDefault();searchBox.querySelector('button')?.focus();}});
+searchBox.addEventListener('keydown',e=>{if(e.key==='Escape'){ $('#q').focus(); hideSuggestions(); } if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault(); const a=[...searchBox.querySelectorAll('button')]; const i=a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1); (a[i]||$('#q')).focus();}});
+searchBox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return; if(b.classList.contains('smart-all'))return submitSmart();const p=byId.get(b.dataset.smartId)||DB.products.find(p=>String(p.id)===b.dataset.smartId);hideSuggestions();if(p){const g=groupFor(p);ensureNames(g);openProduct(g);}});
+document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))hideSuggestions();});
+$('#clearSearch').addEventListener('click',()=>{clearTimeout(timer);$('#q').value='';$('#clearSearch').hidden=true;hideSuggestions();st.q='';if(st.view==='catalog')refresh();});
 $('#cat').addEventListener('change', (e) => { st.cat = e.target.value; refresh(); });
 $('#sort').addEventListener('change', (e) => { st.sort = e.target.value; refresh(); });
 $('#stock').addEventListener('change', (e) => { st.stock = e.target.checked; refresh(); });
