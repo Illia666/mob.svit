@@ -2446,7 +2446,7 @@ $('#clearSearch').addEventListener('click',()=>{clearTimeout(timer);$('#q').valu
 $('#cat').addEventListener('change', (e) => { st.cat = e.target.value; refresh(); });
 $('#sort').addEventListener('change', (e) => { st.sort = e.target.value; refresh(); });
 $('#stock').addEventListener('change', (e) => { st.stock = e.target.checked; refresh(); });
-$('#resetModelBtn').addEventListener('click', () => { clearFilters(); refresh(); });
+$('#resetModelBtn').addEventListener('click', () => { clearTimeout(timer); hideSuggestions(); clearFilters(); navigate('home'); });
 $('#more').addEventListener('click', more);
 $('#newBtn').addEventListener('click', () => openCatalog({ special: 'new' }));
 $('#allNewBtn').addEventListener('click', () => openCatalog({ special: 'new' }));
