@@ -996,7 +996,15 @@ function swatchesHTML(g, max = 5) {
 
 function badgesHTML(p) {
   const disc = p.oldPrice && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
-  return (disc ? `<span class="b sale">−${disc}%</span>` : '') + (isNewP(p) ? '<span class="b new">Новинка</span>' : '');
+  let html = '';
+  if (disc) html += `<span class="b sale">−${disc}%</span>`;
+  if (isNewP(p)) html += '<span class="b new">Новинка</span>';
+  // «Хіт» — помітна знижка або топ-ціна в популярних категоріях
+  if (disc >= 15 || (p.available && p.price > 0 && p.price <= 199 && /чохол|чехол|скло|кабел/i.test(p.name || ''))) {
+    html += '<span class="b hit">Хіт</span>';
+  }
+  if (p.price >= 500) html += '<span class="b ship">Безкошт. доставка</span>';
+  return html;
 }
 
 function priceHTML(p) {
@@ -1143,10 +1151,11 @@ function more() {
 }
 
 function emptyHTML() {
+  const ico = `<div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>`;
   if (st.special === 'arrivals') {
-    return `<div class="empty"><strong>Нових надходжень поки немає</strong><p>Тут зʼявляються товари, які знову стали доступні за останні ${ARRIVAL_DAYS} днів. Список накопичується після кількох оновлень каталогу.</p></div>`;
+    return `<div class="empty">${ico}<strong>Нових надходжень поки немає</strong><p>Тут зʼявляються товари, які знову стали доступні за останні ${ARRIVAL_DAYS} днів.</p></div>`;
   }
-  return `<div class="empty"><strong>Нічого не знайдено</strong><p>Змініть запит${st.stock ? ', зніміть позначку «Лише в наявності»' : ''} або скиньте фільтр.</p></div>`;
+  return `<div class="empty">${ico}<strong>Нічого не знайдено</strong><p>Змініть запит${st.stock ? ', зніміть «Лише в наявності»' : ''} або скиньте фільтр.</p></div>`;
 }
 
 function renderChips() {
@@ -2476,6 +2485,57 @@ const TRUST_TAGS = {
   return: ['14 днів на обмін', 'Без зайвих питань']
 };
 
+
+/* ====================================================================
+   Плитки категорій на головній
+   ==================================================================== */
+const HOME_CATS = [
+  { title: 'Чохли', hint: 'Для всіх моделей', re: /чохол|чехол|бампер|накладк/i, filter: { scope: 'cases' } },
+  { title: 'Захисне скло', hint: '9D, кераміка, PET', re: /скл[оа]|стекл|glass/i, filter: { scope: 'glassfilm' } },
+  { title: 'Кабелі', hint: 'Type-C, Lightning', re: /дата.?кабел|кабель(?!.*сзу)/i, filter: { re: /дата.?кабел|кабель/i, title: 'Кабелі' } },
+  { title: 'Зарядки', hint: 'СЗУ, АЗУ, PD', re: /\bсзу\b|\bазу\b|charger|зарядн/i, filter: { re: /\bсзу\b|\bазу\b|charger/i, title: 'Зарядні пристрої' } },
+  { title: 'Power Bank', hint: 'Портативні АКБ', re: /power.?bank|повербанк|павербанк|внешн\S*\s+аккумул|зовнішн\S*\s+акумул/i, filter: { re: /power.?bank|повербанк|павербанк/i, title: 'Power Bank' } },
+  { title: 'Автотримачі', hint: 'В авто та на стіл', re: /автотримач|автодержател|holder|тримач/i, filter: { re: /автотримач|автодержател|holder|тримач/i, title: 'Тримачі' } },
+  { title: 'Навушники', hint: 'Дротові та TWS', re: /навушник|наушник|headset|earbud|tws/i, filter: { re: /навушник|наушник|headset|earbud|tws/i, title: 'Навушники' } },
+  { title: 'Колонки', hint: 'Bluetooth та портативні', re: /колонк|speaker/i, filter: { re: /колонк|speaker/i, title: 'Колонки' } },
+  { title: 'Свій дизайн', hint: 'Друк за 2 дні', href: 'custom', re: null }
+];
+
+function pickCatImg(re) {
+  if (!re || !DB.products) return '';
+  const hit = DB.products.find((p) => p.available && p.img && re.test(p.name || ''));
+  return hit ? hit.img : '';
+}
+
+function renderCatTiles() {
+  const grid = $('#catTilesGrid');
+  if (!grid) return;
+  grid.innerHTML = HOME_CATS.map((c, i) => {
+    const img = c.re ? pickCatImg(c.re) : '';
+    const style = img ? ` style="background-image:url('${esc(img)}')"` : '';
+    const tag = c.href ? 'a' : 'button';
+    const extra = c.href ? ` href="${esc(c.href)}"` : ` type="button" data-cat-tile="${i}"`;
+    return `<${tag} class="cat-tile"${extra}>
+      <span class="cat-tile-copy"><b>${esc(c.title)}</b><span>${esc(c.hint)}</span></span>
+      <span class="cat-tile-img"${style} aria-hidden="true"></span>
+    </${tag}>`;
+  }).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-cat-tile]');
+  if (!btn) return;
+  const c = HOME_CATS[+btn.dataset.catTile];
+  if (!c || !c.filter) return;
+  openFilter({ ...c.filter, title: c.filter.title || c.title });
+});
+
+const SOC_ICO = {
+  tg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1.1-.9 1.4-1.8.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.5-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.4 2.8c.9-.3 1.6.2 1.5 1.5z"/></svg>',
+  vb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2c-3.900 0-7.300.5-8.800 2C2.200 5.200 1.900 6.700 1.900 9.700c0 3 .4 5.600 2.600 7.200.700.500 1.600.800 2.400 1V21c0 .6.700.8 1.100.4l2.300-2.400c.5 0 1 .1 1.700.1 3.900 0 7.300-.5 8.800-2 1-1 1.400-2.600 1.400-5.600S20.800 5.800 19.300 4.200C17.800 2.800 15.300 2.200 12 2.200z"/><path fill="#10151f" d="M9.2 6.700c-.3-.1-.6 0-.8.200-.6.500-.8 1.100-.5 1.900.8 2.100 2.200 3.700 4.400 4.800.7.300 1.300.4 1.800-.2.400-.4.500-.8.100-1.100l-.9-.6c-.3-.2-.6-.1-.8.100l-.3.300c-.1.100-.3.100-.5 0-1-.5-1.900-1.400-2.400-2.500-.1-.2-.1-.3 0-.4l.3-.3c.2-.2.300-.5.100-.8l-.5-.9c-.1-.2-.3-.4-.5-.4z"/></svg>',
+  ig: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5.2"/><circle cx="12" cy="12" r="4.1"/><circle cx="17.4" cy="6.6" r=".6" fill="currentColor"/></svg>'
+};
+
 function renderInfoBlocks() {
   const contacts = contactItems();
   const tg = SHOP.telegram ? SHOP.telegram.replace(/^@/, '') : '';
@@ -2504,6 +2564,7 @@ function renderInfoBlocks() {
   </article>`);
 
   $('#trust').innerHTML = cards.join('');
+  renderCatTiles();
 
   $('#footLinks').innerHTML = `
     <div class="foot-col">
@@ -2522,6 +2583,20 @@ function renderInfoBlocks() {
   $('#footContacts').innerHTML = contacts.length
     ? `<span class="foot-h">Звʼязок з нами</span><ul class="contact-list">${contacts.slice(0, 4).map(contactLine).join('')}</ul>`
     : '';
+
+  const social = $('#footSocial');
+  if (social) {
+    const bits = [];
+    const ig = SHOP.instagram
+      ? (/^https?:\/\//i.test(SHOP.instagram) ? SHOP.instagram : `https://instagram.com/${SHOP.instagram.replace(/^@/, '')}`)
+      : '';
+    if (tg) bits.push(`<a class="soc-tg" href="https://t.me/${esc(tg)}" target="_blank" rel="noopener" aria-label="Telegram">${SOC_ICO.tg}</a>`);
+    if (vb) bits.push(`<a class="soc-vb" href="viber://chat?number=${encodeURIComponent(vb)}" aria-label="Viber">${SOC_ICO.vb}</a>`);
+    if (ig) bits.push(`<a class="soc-ig" href="${esc(ig)}" target="_blank" rel="noopener" aria-label="Instagram">${SOC_ICO.ig}</a>`);
+    social.innerHTML = bits.join('');
+  }
+  const copy = $('#footCopy');
+  if (copy) copy.textContent = `© ${new Date().getFullYear()} Mobil Svit`;
 
   initReviews();
 }
