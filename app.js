@@ -252,16 +252,7 @@ async function loadDB() {
     }));
     return { categories: idx.categories, products, updated: idx.updated };
   } catch {
-    // переходимо до старого формату
-  }
-  console.warn('Каталог data/ не знайдено — завантажується старий важкий products.json. Запустіть «Update ITsellOPT Catalog» на GitHub.');
-  for (const url of ['products.json', 'data/products.json']) {
-    try {
-      const data = await getJSON(url);
-      if (data && Array.isArray(data.products) && Array.isArray(data.categories)) return data;
-    } catch {
-      // наступний шлях
-    }
+    // каталог не завантажився — нижче повернемо порожній стан
   }
   return { categories: [], products: [] };
 }

@@ -3003,35 +3003,6 @@ dialog[open] {
 .reviews {
   margin-top: 44px;
 }
-.rev-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-}
-.rev {
-  margin: 0;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.rev .stars {
-  color: #f6a600;
-  letter-spacing: 2px;
-}
-.rev blockquote {
-  margin: 0;
-  line-height: 1.55;
-  font-size: 15px;
-}
-.rev figcaption {
-  color: var(--mut);
-  font-size: 13px;
-  margin-top: auto;
-}
 #infoD {
   width: min(680px, calc(100vw - 24px));
 }

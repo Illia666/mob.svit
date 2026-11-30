@@ -1,0 +1,9 @@
+Ці файли більше не потрібні — видаліть їх із репозиторію (на сайт це не впливає):
+
+  update-catalog.yml          (у корені; працює лише .github/workflows/update-catalog.yml)
+  package-lock.json
+  .DS_Store
+  scripts/clean_catalog.mjs
+
+Файли data/products-N.json.gz видаляти вручну НЕ треба:
+після наступного запуску «Update ITsellOPT Catalog» вони зникнуть самі.

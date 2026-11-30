@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 
 const FEED_URLS = [
   'https://itsellopt.ua/price_lists/prom.xml',
@@ -165,7 +164,6 @@ function writeData(categories, products, dir = 'data') {
     const file = `products-${parts.length + 1}.json`;
     const json = JSON.stringify(rows.slice(i, i + CHUNK));
     fs.writeFileSync(`${dir}/${file}`, json, 'utf8');
-    fs.writeFileSync(`${dir}/${file}.gz`, zlib.gzipSync(json, { level: 9 })); // для серверів без автостиснення
     parts.push(file);
   }
   fs.writeFileSync(`${dir}/index.json`, JSON.stringify({
