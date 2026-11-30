@@ -99,6 +99,7 @@ const IMG_BASE = 'https://itsellopt.ua/uploads/';
 const CHUNK = 12000; // товарів в одному файлі
 
 const TODAY = Math.floor(Date.now() / 864e5);   // номер дня (для «новинок» і «надходжень»)
+const RECENT_DAYS = 30;  // свіжі itsPrint (за цей період) лишаються в основному наборі; має бути ≥ NEW_DAYS з config.js
 const SALE_DAYS = 14;   // скільки днів показувати «знижку» після падіння ціни
 const SALE_MIN = 0.03;  // мінімальне падіння ціни (3%), щоб вважати це знижкою
 
@@ -107,7 +108,7 @@ function readPrev(dir) {
   try {
     const idx = JSON.parse(fs.readFileSync(`${dir}/index.json`, 'utf8'));
     const prev = new Map();
-    for (const f of idx.parts) {
+    for (const f of [...idx.parts, ...(idx.printParts || [])]) {
       for (const r of JSON.parse(fs.readFileSync(`${dir}/${f}`, 'utf8'))) prev.set(r[0], r);
     }
     return prev;
@@ -118,16 +119,17 @@ function readPrev(dir) {
 
 // Компактний формат: рядки-масиви замість об'єктів, відносні URL фото, шматки по CHUNK.
 // Рядок: [id, name, brand, sku, category, price, oldPrice, img, available(1/0),
-//         firstSeenDay, restockDay, saleDay]
+//         firstSeenDay, restockDay, saleDay, order]
 //   firstSeenDay — день, коли товар вперше зʼявився у прайсі (0 = невідомо, на першому запуску)
 //   restockDay   — день, коли товар знову зʼявився в наявності
 //   saleDay      — день, коли зʼявилась знижка (стара ціна у полі oldPrice)
+//   order        — порядок товару в повному списку (щоб сайт зібрав список так само, як раніше)
 function writeData(categories, products, dir = 'data') {
   const prev = readPrev(dir);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let fresh = 0, restocked = 0, onSale = 0;
-  const rows = products.map((p) => {
+  const rows = products.map((p, order) => {
     const old = prev?.get(p.id);
     const avail = p.available ? 1 : 0;
     let firstSeen = 0, restock = 0;
@@ -155,22 +157,45 @@ function writeData(categories, products, dir = 'data') {
     return [
       p.id, p.name, p.brand || '', p.sku || '', p.category, price, oldP,
       p.img && p.img.startsWith(IMG_BASE) ? p.img.slice(IMG_BASE.length) : p.img || '',
-      avail, firstSeen, restock, drop
+      avail, firstSeen, restock, drop, order
     ];
   });
   console.log(prev ? `Нових товарів: ${fresh}, повернулись у наявність: ${restocked}, подешевшало: ${onSale}` : 'Перший запуск: історії ще немає');
-  const parts = [];
-  for (let i = 0; i < rows.length; i += CHUNK) {
-    const file = `products-${parts.length + 1}.json`;
-    const json = JSON.stringify(rows.slice(i, i + CHUNK));
-    fs.writeFileSync(`${dir}/${file}`, json, 'utf8');
-    parts.push(file);
+  // Чохли itsPrint (понад 80% каталогу) лежать окремо: сайт підвантажує їх у фоні, після першого показу.
+  // У основному наборі лишаються всі інші товари + свіжі itsPrint (щоб «Новинки» були одразу).
+  const isPrint = (r) => /itsprint/i.test(r[1] || '') || /^itsprint$/i.test(r[2] || '');
+  const recent = (r) => (r[9] && TODAY - r[9] <= RECENT_DAYS) || (r[10] && TODAY - r[10] <= RECENT_DAYS);
+  const core = [], rest = [];
+  rows.forEach((r) => (!isPrint(r) || recent(r) ? core : rest).push(r));
+
+  // Підсумки для товарів, яких ще немає на сторінці: у наявності за категоріями / брендами
+  const summary = { ownA: {}, brand: {}, catBrand: {} };
+  for (const r of rest) {
+    if (r[8] !== 1) continue;
+    summary.ownA[r[4]] = (summary.ownA[r[4]] || 0) + 1;
+    const b = cleanBrand(r[2], r[1]);
+    if (!b) continue;
+    summary.brand[b] = (summary.brand[b] || 0) + 1;
+    const m = (summary.catBrand[r[4]] ||= {});
+    m[b] = (m[b] || 0) + 1;
   }
+
+  const writeChunks = (list, prefix) => {
+    const names = [];
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const file = `${prefix}-${names.length + 1}.json`;
+      fs.writeFileSync(`${dir}/${file}`, JSON.stringify(list.slice(i, i + CHUNK)), 'utf8');
+      names.push(file);
+    }
+    return names;
+  };
+  const parts = writeChunks(core, 'products');
+  const printParts = writeChunks(rest, 'print');
   fs.writeFileSync(`${dir}/index.json`, JSON.stringify({
-    updated: new Date().toISOString(), imgBase: IMG_BASE, categories, parts, total: rows.length
+    updated: new Date().toISOString(), imgBase: IMG_BASE, categories, parts, printParts, printSummary: summary, total: rows.length
   }), 'utf8');
   const kb = (f) => (fs.statSync(`${dir}/${f}`).size / 1024).toFixed(0);
-  console.log(`Записано ${rows.length} товарів у ${parts.length} файлів (${parts.map((f) => kb(f) + ' КБ').join(', ')})`);
+  console.log(`Записано ${rows.length} товарів: основних ${core.length} (${parts.length} файлів), itsPrint у фоні ${rest.length} (${printParts.length} файлів)`);
 }
 
 // Режим конвертації без мережі: node sync_itsell.mjs --from-json products.json

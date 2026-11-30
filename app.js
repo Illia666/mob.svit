@@ -77,7 +77,7 @@ const save = () => {
 
 // Змінні, які потрібні ще до завантаження даних (щоб не було помилок ініціалізації)
 let slideIdx = 0, slideTimer = null, ready = false;
-let DB = { categories: [], products: [] };
+let DB = { categories: [], products: [], printParts: [] };
 const mounts = [];
 
 /* ====================================================================
@@ -258,6 +258,7 @@ class Product {
     this.available = r[8] === 1;
     this.fs = r[9] || 0;
     this.ra = r[10] || 0;
+    this.o = r[12];   // порядок у повному списку (для злиття основного набору й itsPrint)
     this.br = cleanBrand(brand, name);
     this.n = parseInt(id, 10) || 0;
     const u = id.indexOf('_');
@@ -274,7 +275,7 @@ async function loadDB() {
     const chunks = await Promise.all(idx.parts.map((f) => getJSON('data/' + f)));
     const products = [];
     for (const ch of chunks) for (let i = 0; i < ch.length; i++) products.push(new Product(ch[i], base));
-    return { categories: idx.categories, products, updated: idx.updated };
+    return { categories: idx.categories, products, updated: idx.updated, base, printParts: idx.printParts || [], printSummary: idx.printSummary || null };
   } catch {
     // каталог не завантажився — нижче повернемо порожній стан
   }
@@ -313,24 +314,84 @@ function cleanBrand(b, name) {
 }
 
 let realNew = 0;
-DB.products.forEach((p) => {
-  byId.set(p.id, p);
-  if (p.k !== p.id) {
+
+// Підрахунки по категоріях / брендах. Викликається для всього списку (і ще раз після підвантаження itsPrint).
+function countAll(list) {
+  [ownA, ownN, ownR, brandCnt, catBrand].forEach((m) => m.clear());
+  realNew = 0;
+  list.forEach((p) => {
+    if (p.available) {
+      inc(ownA, p.category);
+      if (p.br) {
+        inc(brandCnt, p.br);
+        let m = catBrand.get(p.category);
+        if (!m) catBrand.set(p.category, (m = new Map()));
+        inc(m, p.br);
+      }
+    }
+    if (p.available && isNewP(p)) { inc(ownN, p.category); realNew++; }
+    if (p.available && isArrP(p)) inc(ownR, p.category);
+  });
+}
+function rebuildGroups(list) {
+  groupIndex.clear();
+  list.forEach((p) => {
+    if (p.k === p.id) return;
     const arr = groupIndex.get(p.k);
     arr ? arr.push(p) : groupIndex.set(p.k, [p]);
-  }
-  if (p.available) {
-    inc(ownA, p.category);
-    if (p.br) {
-      inc(brandCnt, p.br);
-      let m = catBrand.get(p.category);
-      if (!m) catBrand.set(p.category, (m = new Map()));
-      inc(m, p.br);
+  });
+}
+
+DB.products.forEach((p) => byId.set(p.id, p));
+rebuildGroups(DB.products);
+countAll(DB.products);
+
+// Чохли itsPrint підвантажуються у фоні після першого показу сторінки; до того додаємо їхні підсумки,
+// щоб лічильники в меню були такими самими, як після повного завантаження.
+if (DB.printSummary) {
+  const S = DB.printSummary;
+  Object.entries(S.ownA).forEach(([c, n]) => inc(ownA, c, n));
+  Object.entries(S.brand).forEach(([b, n]) => inc(brandCnt, b, n));
+  Object.entries(S.catBrand).forEach(([c, m]) => {
+    let t = catBrand.get(c);
+    if (!t) catBrand.set(c, (t = new Map()));
+    Object.entries(m).forEach(([b, n]) => inc(t, b, n));
+  });
+}
+
+let printDone = !DB.printParts.length;
+let printPromise = null;
+const ensurePrint = () => (printPromise ||= loadPrint());
+const whenFull = (fn) => (printDone ? fn() : ensurePrint().then(fn));
+
+function mergeProducts(add) {
+  const a = DB.products, out = new Array(a.length + add.length);
+  let i = 0, j = 0, k = 0;
+  while (i < a.length && j < add.length) out[k++] = a[i].o <= add[j].o ? a[i++] : add[j++];
+  while (i < a.length) out[k++] = a[i++];
+  while (j < add.length) out[k++] = add[j++];
+  DB.products = out;
+  add.forEach((p) => byId.set(p.id, p));
+  rebuildGroups(out);
+  countAll(out);
+  freshCache = null;
+}
+
+function loadPrint() {
+  return (async () => {
+    let chunks = null;
+    for (let t = 0; t < 3 && !chunks; t++) {
+      try { chunks = await Promise.all(DB.printParts.map((f) => getJSON('data/' + f))); }
+      catch { await new Promise((r) => setTimeout(r, 1500 * (t + 1))); }
     }
-  }
-  if (p.available && isNewP(p)) { inc(ownN, p.category); realNew++; }
-  if (p.available && isArrP(p)) inc(ownR, p.category);
-});
+    if (chunks) {
+      const add = [];
+      for (const ch of chunks) for (let n = 0; n < ch.length; n++) add.push(new Product(ch[n], DB.base));
+      mergeProducts(add);
+    }
+    printDone = true;
+  })();
+}
 
 DB.categories.forEach((c) => { c.name = toUk(c.name); });   // назви категорій із прайсу теж українською
 const catById = new Map(DB.categories.map((c) => [c.id, c]));
@@ -1024,7 +1085,20 @@ function appendCards(groups) {
   grid.insertAdjacentHTML('beforeend', groups.map(cardHTML).join(''));
 }
 
+let refreshPending = false;
 function refresh() {
+  if (!printDone) {
+    // повний каталог ще завантажується — показуємо стан очікування й оновимось автоматично
+    $('#grid').innerHTML = '<p class="muted" style="padding:24px 4px">Завантажуємо каталог…</p>';
+    $('#count').textContent = '';
+    $('#more').hidden = true;
+    updateHead();
+    if (!refreshPending) {
+      refreshPending = true;
+      whenFull(() => { refreshPending = false; if (st.view === 'catalog') refresh(); });
+    }
+    return;
+  }
   current = list();
   st.page = 1;
   gridMap.clear();
@@ -1685,6 +1759,7 @@ function fillPosterImages() {
       seen.add(d);
       out.push(x.img);
     }
+    if (JSON.stringify(posterImgs[i]) === JSON.stringify(out) && posterImgs[i].length) return;
     posterImgs[i] = out;
     const art = $(`.slide[data-i="${i}"] .slide-art`);
     if (art) art.innerHTML = out.map((src, k) => `<figure style="--k:${k}"><img src="${esc(src)}" alt="" decoding="async"></figure>`).join('');
@@ -1791,7 +1866,7 @@ function protectFor(p) {
       found[t] = q; rank[t] = tp;
     }
   }
-  bundleCache.set(comp, found);
+  if (printDone) bundleCache.set(comp, found);
   return found;
 }
 const disc = (n) => Math.round(n * (100 - BUNDLE_DISCOUNT) / 100);
@@ -1831,7 +1906,7 @@ function alsoPick(slot) {
     if (def.re && (!def.re.test(q.name) || typeOf(q) === 'cases' || q.price > def.max)) continue;
     if (!best || q.price < best.price) best = q;
   }
-  alsoCache.set(slot, best);
+  if (printDone) alsoCache.set(slot, best);
   return best;
 }
 function caseFor(p) {
@@ -1848,7 +1923,7 @@ function caseFor(p) {
       if (matchesModel(q, m, true)) best = q;
     }
   }
-  alsoCache.set(key, best);
+  if (printDone) alsoCache.set(key, best);
   return best;
 }
 function alsoItems(p) {
@@ -1946,6 +2021,7 @@ function openProduct(g, fromRoute = false) {
     pushedEntry = true;
   }
   productMeta(g);
+  if (!printDone) whenFull(() => { if (pdG === g && d.open) { d.innerHTML = pdHTML(g); productMeta(g); } });
 }
 $('#pd').addEventListener('close', () => {
   $('#ldProduct')?.remove();
@@ -2009,6 +2085,11 @@ const thumb = (p) => (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` 
 const qtyHTML = (i, n) => `<span class="qty"><button type="button" data-n="${n}" data-d="-1" aria-label="Менше">−</button><span>${i.qty}</span><button type="button" data-n="${n}" data-d="1" aria-label="Більше">+</button></span>`;
 
 function drawCart() {
+  if (!printDone && cart.some((i) => !byId.has(i.id))) {
+    $('#lines').innerHTML = '<p class="muted">Завантажуємо…</p>';
+    whenFull(drawCart);
+    return;
+  }
   cart = cart.filter((i) => byId.has(i.id));
   cart.forEach((i) => { if (i.g && cart.filter((x) => x.g === i.g).length < 2) { delete i.g; delete i.d; } });
   $('#lines').innerHTML = cart.length
@@ -2082,6 +2163,7 @@ function renderSummary() {
   $('#coEmpty').hidden = !(empty && !done);
 }
 function renderCheckout() {
+  if (!printDone && cart.some((i) => !byId.has(i.id))) { whenFull(renderCheckout); return; }
   cart = cart.filter((i) => byId.has(i.id));
   if (cart.length) $('#coDone').hidden = true;
   syncCarrier();
@@ -2807,6 +2889,8 @@ finderMy();
 
 // Конструктор «Свій дизайн чохлів»: збережені макети повертаємо в кошик до першого route()
 registerSaved(byId, cart);
+// Якщо сторінку відкрито одразу на каталозі / оформленні / товарі або в кошику є чохли itsPrint — чекаємо повний каталог
+if (!printDone && (/^\/(catalog|checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
 initCustomCase({
   $, $$, esc, money, byId, finderSearch,
   addToCart: (id) => {
@@ -2826,4 +2910,9 @@ fillPosterImages();
 mounts.forEach((m) => { if (m.cur >= 0) m.show(m.cur); });
 save();
 route();
-runFacetPass();
+function onPrintReady(late) {
+  if (late) fillPosterImages();
+  runFacetPass();
+}
+if (printDone) onPrintReady(false);
+else ensurePrint().then(() => onPrintReady(true));
