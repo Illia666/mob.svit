@@ -61,7 +61,7 @@ const st = {
   f: null,            // фільтр з меню каталогу
   title: '',          // заголовок сторінки для f
   special: '',        // '' | 'new' | 'arrivals'
-  exactModel: '', type: '', typeCounts: null,
+  exactModel: '', type: '', typeCounts: null, typeAll: 0,
   fBrand: '', fColor: '', fForm: '', fConn: '', fLen: '', fPower: '', fCap: '', fFeat: '',
   facets: null,   // опції фільтрів за поточним набором товарів
   activeBrand: null, menuSort: 'default', menuFilter: ''
@@ -592,6 +592,14 @@ const TYPES = [
 ];
 const typeOf = (p) => (p._t ??= TYPES.find(([, , re]) => re.test(p.name || ''))[0]);
 const typeLabel = (k) => TYPES.find((t) => t[0] === k)[1];
+const typeIdx = (p) => TYPES.findIndex((t) => t[0] === typeOf(p));
+// Кількість карток (груп) за типами + загальна кількість для вкладки «Усі»
+function countTypes(r) {
+  const ks = {}, all = new Set();
+  r.forEach((p) => { (ks[typeOf(p)] ||= new Set()).add(p.k); all.add(p.k); });
+  st.typeAll = all.size;
+  return Object.fromEntries(Object.entries(ks).map(([k, s]) => [k, s.size]));
+}
 
 /* ====================================================================
    Фільтри за категорією: колір, бренд, тип, розʼєми, довжина, потужність…
@@ -923,11 +931,10 @@ function list() {
   st.typeCounts = null;
   if (st.exactModel) {
     r = modelProducts(r, st.exactModel);
-    const ks = {};
-    r.forEach((p) => (ks[typeOf(p)] ||= new Set()).add(p.k));
-    st.typeCounts = Object.fromEntries(Object.entries(ks).map(([k, s]) => [k, s.size]));
-    if (!st.typeCounts[st.type]) st.type = (TYPES.find(([k]) => st.typeCounts[k]) || [''])[0];
-    r = r.filter((p) => typeOf(p) === st.type);
+    st.typeCounts = countTypes(r);
+    if (st.type && !st.typeCounts[st.type]) st.type = '';   // немає такого типу — показуємо «Усі»
+    if (st.type) r = r.filter((p) => typeOf(p) === st.type);
+    else r = [...r].sort((a, b) => typeIdx(a) - typeIdx(b));  // «Усі»: спочатку чохли, потім скло, плівки…
     r = applyFacets(r);
   } else {
     const toks = st.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -941,9 +948,7 @@ function list() {
     }
     // Чіпи типів + фасети для будь-якого зрізу каталогу (меню, пошук, категорія)
     if (st.f || st.q || st.cat || st.special) {
-      const ks = {};
-      r.forEach((p) => (ks[typeOf(p)] ||= new Set()).add(p.k));
-      st.typeCounts = Object.fromEntries(Object.entries(ks).map(([k, s]) => [k, s.size]));
+      st.typeCounts = countTypes(r);
       if (st.type && st.typeCounts[st.type]) r = r.filter((p) => typeOf(p) === st.type);
       else if (!st.typeCounts[st.type]) st.type = '';
       r = applyFacets(r);
@@ -1135,8 +1140,10 @@ function renderChips() {
   const c = st.typeCounts;
   if (!c) { box.hidden = true; return; }
   box.hidden = false;
-  box.innerHTML =
-    TYPES.filter(([k]) => c[k]).map(([k, l]) => `<button type="button" class="chip${st.type === k ? ' active' : ''}" data-type="${k}">${l} <b>${c[k]}</b></button>`).join('');
+  const kinds = TYPES.filter(([k]) => c[k]);
+  box.innerHTML = !kinds.length ? '' :
+    `<button type="button" class="chip${st.type ? '' : ' active'}" data-type="">Усі <b>${st.typeAll}</b></button>` +
+    kinds.map(([k, l]) => `<button type="button" class="chip${st.type === k ? ' active' : ''}" data-type="${k}">${l} <b>${c[k]}</b></button>`).join('');
 }
 
 function renderFacets() {
