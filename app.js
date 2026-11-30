@@ -1591,12 +1591,30 @@ function renderMegaMenu() {
   $('#megaTitle').textContent = brand === 'More' ? 'Інші бренди смартфонів' : `Моделі ${brand}`;
   $('#allBrandBtn').hidden = brand === 'More';
   const filterQ = st.menuFilter.trim().toLowerCase();
-  $('#megaCols').innerHTML = getMenuSections(brand).map((sec) => {
+  const LONG_GROUP = 12; // від цієї кількості моделей серія може текти в кілька колонок
+  let sections = getMenuSections(brand).map((sec) => {
     let models = [...(sec.models || [])];
     if (filterQ) models = models.filter((m) => m.toLowerCase().includes(filterQ));
     if (st.menuSort === 'alpha') models.sort((a, b) => a.localeCompare(b, 'uk'));
-    if (!models.length) return '';
-    return `<div class="mega-group"><div class="mega-group-title">${esc(sec.title)}</div><ul>${models.map((m) => `<li><button type="button" data-model="${esc(m)}">${esc(m)}</button></li>`).join('')}</ul></div>`;
+    return { title: sec.title, models };
+  }).filter((sec) => sec.models.length);
+
+  // Режим «за алфавітом» або 1 коротка серія: один щільний потік без заголовків-дірок
+  if (st.menuSort === 'alpha' && sections.length) {
+    const all = sections.flatMap((s) => s.models);
+    all.sort((a, b) => a.localeCompare(b, 'uk'));
+    sections = [{ title: '', models: all }];
+  }
+
+  $('#megaCols').innerHTML = sections.map((sec) => {
+    // довгі серії можуть перетікати між колонками; короткі — цілим блоком
+    const long = sec.models.length >= LONG_GROUP || sections.length <= 2;
+    const title = sec.title
+      ? `<div class="mega-group-title">${esc(sec.title)}</div>`
+      : '';
+    return `<div class="mega-group${long ? ' is-long' : ''}">${title}<ul>${
+      sec.models.map((m) => `<li><button type="button" data-model="${esc(m)}">${esc(m)}</button></li>`).join('')
+    }</ul></div>`;
   }).join('') || '<p class="muted pad">Нічого не знайдено</p>';
 }
 function closeMega() { if (st.activeBrand) { st.activeBrand = null; renderMegaMenu(); } }

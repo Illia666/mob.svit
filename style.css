@@ -600,13 +600,13 @@ body.drop-open .header {
   top: 100%;
   z-index: 70;
   background: var(--card);
-  box-shadow: 0 24px 40px -20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 40px -20px rgba(0, 0, 0, 0.28);
   border-top: 1px solid var(--line);
 }
 .mega-inner {
   max-width: 1480px;
   margin: 0 auto;
-  padding: 18px 20px 24px;
+  padding: 14px 20px 20px;
   max-height: calc(100vh - 170px);
   overflow: auto;
 }
@@ -614,95 +614,153 @@ body.drop-open .header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  margin-bottom: 16px;
+  gap: 10px 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
 }
 .mega-head strong {
-  font: 700 18px/1 var(--head-1);
+  font: 700 16px/1.1 var(--head-1);
   letter-spacing: -0.02em;
 }
 .all-brand-btn {
   border: 0;
   background: var(--acc);
-  color: var(--on-acc);
+  color: #fff;
   font-weight: 700;
-  padding: 9px 14px;
-  border-radius: 10px;
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 999px;
+}
+.all-brand-btn:hover {
+  background: #e55f00;
 }
 .mega-sort {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 999px;
 }
 .pill {
-  border: 1px solid var(--line);
-  background: var(--card);
-  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  padding: 6px 12px;
   border-radius: 99px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--mut);
 }
 .pill.active {
   background: var(--ink);
   color: #fff;
-  border-color: var(--ink);
 }
 .mega-search {
   margin-left: auto;
-  height: 38px;
-  width: min(300px, 100%);
+  height: 34px;
+  width: min(240px, 100%);
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: 999px;
   border: 1.5px solid var(--line);
   background: var(--soft);
+  font-size: 13px;
 }
 .mega-search:focus {
   outline: none;
   border-color: var(--acc);
-  background: var(--card);
+  background: #fff;
 }
 .mega-close {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border: 0;
   border-radius: 50%;
   background: var(--soft);
-  font-size: 22px;
+  font-size: 18px;
   line-height: 1;
+  color: var(--mut);
 }
+
+/* Суцільні колонки: моделі одна під одною, без карток і дірок */
 .mega-cols {
-  columns: 5 200px;
+  column-width: 175px;
+  column-gap: 8px 0;
   column-gap: 28px;
+  column-fill: balance;
 }
 .mega-group {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
   break-inside: avoid-column;
-  margin-bottom: 18px;
+}
+/* довгі списки течуть між колонками — без білих «ящиків» */
+.mega-group.is-long,
+.mega-group.is-solo {
+  break-inside: auto;
 }
 .mega-group-title {
   font-weight: 800;
-  font-size: 13px;
+  font-size: 11px;
   text-transform: uppercase;
-  color: var(--acc-ink);
-  margin-bottom: 6px;
-  letter-spacing: 0.02em;
+  color: var(--acc);
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+  letter-spacing: 0.04em;
+  break-after: avoid-column;
+  break-inside: avoid-column;
 }
 .mega-group ul {
   list-style: none;
   margin: 0;
   padding: 0;
+  columns: unset;
+}
+.mega-group li {
+  break-inside: avoid-column;
 }
 .mega-group li button {
   width: 100%;
   text-align: left;
   border: 0;
   background: none;
-  padding: 4px 6px;
-  margin-left: -6px;
+  padding: 3px 4px;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--fg);
 }
 .mega-group li button:hover {
   background: var(--acc-soft);
   color: var(--acc-ink);
+}
+.mega-cols > .muted {
+  column-span: all;
+  text-align: center;
+  padding: 24px;
+  color: var(--mut);
+}
+
+@media (max-width: 960px) {
+  .mega-cols {
+    column-width: 150px;
+    column-gap: 18px;
+  }
+}
+@media (max-width: 560px) {
+  .mega-cols {
+    column-count: 1;
+    column-width: auto;
+  }
 }
 
 /* ===================== Головна: слайдер ===================== */
@@ -2368,7 +2426,11 @@ dialog[open] {
     order: 9;
   }
   .mega-cols {
-    columns: 2 150px;
+    column-width: 150px;
+    column-gap: 18px;
+  }
+  .mega-head {
+    gap: 8px;
   }
 
   .grid {
@@ -2482,7 +2544,8 @@ dialog[open] {
     font-size: 14px;
   }
   .mega-cols {
-    columns: 1;
+    column-count: 1;
+    column-width: auto;
   }
   .custom-link span {
     display: none;
