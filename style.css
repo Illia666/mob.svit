@@ -4727,3 +4727,96 @@ dialog[open] {
 .footer a:focus-visible,.footer button:focus-visible {outline:2px solid #ff7900;outline-offset:4px;}
 @media(max-width:1050px){.footer .footer-inner{grid-template-columns:1fr 1.5fr;}.footer .footer-contacts{grid-column:1/-1;}.footer .footer-benefits{grid-template-columns:repeat(2,minmax(0,1fr));}.footer-benefits>div:nth-child(3){border-left:0;padding-left:0;}}
 @media(max-width:600px){.footer .footer-inner{grid-template-columns:1fr;padding:30px 16px 24px;gap:24px;}.footer .footer-links{gap:12px;}.footer .foot-col{padding-left:10px;}.footer .footer-contacts{padding:16px;}.footer .footer-benefits{padding:20px 16px;gap:16px 10px;}.footer-benefits>div+div{padding-left:8px;}.footer-benefits>div:nth-child(3){padding-left:0;}.footer-benefits svg{width:25px;height:25px;}.footer-benefits strong{font-size:12px;}.footer-benefits small{font-size:11px;}.footer .footer-bottom{padding:18px 16px 24px;}.footer .footer-pay span{padding:6px 8px;}}
+
+/* Mobil Svit — premium header and homepage */
+.header{background:linear-gradient(110deg,#1b1028,#100b1c 65%,#30143d);box-shadow:0 4px 24px #190b3026;color:#fff;}
+.header .top .logo-mark{background:linear-gradient(145deg,#ff9100,#ff5900);color:#fff;box-shadow:0 3px 14px #ff690033;}
+.header .top .logo-text,.header .top .logo-text b{color:#fff;}
+.header .search-wrap input{background:#ffffff10;border:1px solid #b38aca55;color:#fff;}
+.header .search-wrap input::placeholder,.header .search-wrap .search-ico,.header .clear-btn{color:#d2c5db;}
+.header .search-wrap input:focus{background:#2a1938;border-color:#ff7900;box-shadow:0 0 0 3px #ff790022;}
+.header .smart-suggestions{color:var(--fg);}
+.header .custom-link{border-color:#b38aca66;}
+.header .cart-btn{background:linear-gradient(135deg,#ff8500,#e65a00);color:#fff;box-shadow:0 4px 15px #ff690022;}
+.header .fav-header{background:#ffffff0d;border:1px solid #b38aca66;box-shadow:none;}
+.header .fav-header:hover{border-color:#ff7900;}
+.header .navbar{background:#ffffff05;border-top:1px solid #b38aca30;border-bottom:1px solid #b38aca38;}
+.header .cat-btn{background:linear-gradient(110deg,#43204e,#291634);color:#fff;}
+.header .cat-btn svg{color:#ff8b32;}
+.header .cat-btn:hover,.header .cat-btn[aria-expanded=true]{background:#573064;}
+.header .brand-strip button{color:#f3eaf8;}
+.header .brand-strip button:hover,.header .brand-strip button.active{background:#ffffff0c;border-bottom-color:#ff7900;}
+.header .nav-cta.arr,.header .nav-cta.nov,.header .nav-cta.trk{background:#ffffff08;color:#f2e8fa;border:1px solid #b38aca38;}
+.header .nav-cta.arr svg{color:#75e4a2;}.header .nav-cta.nov svg{color:#ff9b47;}.header .nav-cta.trk svg{color:#9dbaff;}
+.header .nav-cta:hover{background:#ffffff18;color:#fff;border-color:#b38aca88;}
+.header .cat-drop,.header .mega-menu{color:var(--fg);}
+#home .hero{border-radius:20px;box-shadow:0 12px 35px #24112f1c;}
+#home .hero-cat,#home .hero-cat .cw-side{background:linear-gradient(150deg,#281535,#170e24);color:#f4edf9;}
+#home .hero-cat{border:1px solid #a55ac94d;border-right:0;border-radius:20px 0 0 20px;}
+#home .hero-cat .cw-side{padding:12px 8px;}
+#home .hero-cat .cw-side button{border-radius:10px;color:#f4edf9;white-space:normal;transition:background .18s,color .18s;}
+#home .hero-cat .cw-side .ico{color:#ff943f;}
+#home .hero-cat .cw-side .chev{color:#bda9cd;}
+#home .hero-cat .cw-side button:hover,#home .hero-cat .cw-side button.on{background:#ffffff12;color:#fff;}
+#home .hero-cat .cw-panel{color:var(--fg);}
+#home .slider{border-radius:0 20px 20px 0;background:#170d24;}
+#home .slide{background:radial-gradient(ellipse at 95% 85%,#71305266,transparent 48%),radial-gradient(ellipse at 80% 15%,#6d249d88,transparent 58%),linear-gradient(120deg,#170d24,#24112f 65%,#321644);}
+#home .slide::before{opacity:1;background:radial-gradient(ellipse at 95% 110%,#ff690044,transparent 40%),linear-gradient(145deg,transparent 65%,#a238e31a 65.3%,transparent 66%);}
+#home .slide::after{content:"";position:absolute;pointer-events:none;z-index:0;width:85%;height:180px;right:-25%;bottom:-145px;border-radius:50%;border:2px solid #ff7900;box-shadow:0 0 24px #ff7900,inset 0 0 18px #b23aff;transform:rotate(-12deg);}
+#home .slide h2{color:#fff;text-shadow:0 3px 18px #0003;}
+#home .slide p{color:#e1d4ea;}
+#home .slide .cta{background:linear-gradient(135deg,#ff8500,#e65a00);border:1px solid #ffad59;color:#fff;box-shadow:0 5px 20px #ff690033;}
+#home .slide .cta:hover{filter:brightness(1.13);}
+#home .slide-art figure{border:1px solid #e7d4f5;box-shadow:0 20px 40px #09031380,0 0 18px #a75bea33;}
+#home .s-arrow{background:#ffffff18;border:1px solid #ffffff25;}
+#home .s-arrow:hover{background:#ff7900;}
+#home .ms-benefits{gap:12px;}
+#home .ms-benefit{background:linear-gradient(135deg,#281535,#170e24);border:1px solid #a55ac94d;box-shadow:0 6px 20px #24112f15;}
+#home .ms-benefit-icon{background:#ff790018;color:#ff943f;border:1px solid #ff790033;}
+#home .ms-benefit strong{color:#fff;}
+#home .ms-benefit small{color:#d2c5db;}
+.header .top :focus-visible,.header .navbar :focus-visible,#home .hero :focus-visible{outline:2px solid #ff943f;outline-offset:2px;}
+@media(max-width:960px){#home .slider{border-radius:20px;} .header .top .custom-link{padding:0 9px;}}
+@media(max-width:480px){.header .top{gap:7px;} .header .top .cart-btn{padding:0 8px;gap:5px;} .header .top .logo{gap:6px;} .header .top .logo-text{font-size:14px;} .header .top .logo-mark{width:32px;height:32px;} .header .top .custom-link{padding:0 7px;} #home .ms-benefits{gap:8px;}}
+@media(prefers-reduced-motion:reduce){#home .slide,#home .slide-art figure,#home .hero-cat button{animation:none!important;transition:none!important;}}
+
+/* Mobil Svit — premium category tiles, device picker and custom case */
+#home .device-picker,#home .cu-promo{background:radial-gradient(ellipse at 100% 100%,#ff790035,transparent 35%),radial-gradient(ellipse at 0 100%,#9c24dc40,transparent 42%),linear-gradient(120deg,#1b1028,#321644);border:1px solid #a55ac977;border-radius:20px;color:#fff;box-shadow:0 8px 25px #24112f26,inset 0 -2px 12px #a55ac922;}
+#home .device-picker{padding:clamp(16px,2.2vw,28px);scroll-margin-top:160px;}
+#home .dp-copy p{color:#e0d2eb;}
+#home .dp-step{background:#fff;border:1px solid #e4d5ed;}
+#home .dp-step.is-disabled{opacity:1;background:#ffffff16;border-color:#ffffff20;}
+#home .dp-step select:disabled{color:#c0afce;}
+#home .dp-step.is-disabled .dp-num{background:#ffffff20;color:#d7c8e1;}
+#home .dp-step:not(.is-disabled) .dp-num,#home .dp-go,#home .cu-promo-go{background:linear-gradient(135deg,#ff9200,#e95b00);color:#fff;}
+#home .dp-go:disabled{background:#ffffff18;color:#c0afce;opacity:1;}
+#home .cat-tiles{scroll-margin-top:160px;}
+#home .cat-tile{grid-template-columns:minmax(0,1fr) auto;gap:12px;background:radial-gradient(ellipse at 100% 100%,#ff790032,transparent 48%),linear-gradient(125deg,#321644,#1b1028 65%);border:1px solid #a55ac966;border-radius:18px;text-decoration:none;box-shadow:0 6px 18px #24112f20;}
+#home .cat-tile-copy b{color:#fff;font-size:clamp(15px,1.3vw,19px);}
+#home .cat-tile-copy span{color:#d9c9e4;}
+#home .cat-tile-img{width:clamp(76px,7vw,112px);background-color:#fff;border:1px solid #e6c8f0;box-shadow:0 0 15px #ff790033;}
+#home .cat-tile-img:not([style]){background:#ffffff12 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23ff943f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='12' y='4' width='24' height='40' rx='5'/%3E%3Cpath d='m17 31 6-7 5 5 3-4M18 13h4'/%3E%3C/svg%3E") center/65% no-repeat;border-color:#a55ac966;}
+#home .cu-promo{padding:20px 24px;gap:18px;}
+#home .cu-promo-ico{background:#ff790018;border-color:#ff943f;color:#ff943f;border-radius:14px;}
+#home .cu-promo-txt b{color:#fff;font-size:clamp(16px,1.5vw,21px);}
+#home .cu-promo-txt small{color:#dfd0ea;}
+#home .cu-promo-go{box-shadow:0 4px 16px #ff790033;}
+#home .cat-tile:focus-visible,#home .cu-promo:focus-visible{outline:3px solid #ff943f;outline-offset:3px;}
+@media(hover:hover){#home .cat-tile:hover{border-color:#ff943f;box-shadow:0 8px 22px #32164440,0 0 14px #ff790033;}#home .cu-promo:hover{border-color:#ff943f;}#home .dp-go:hover:not(:disabled){filter:brightness(1.1);}}
+@media(max-width:1050px){#home .device-picker{grid-template-columns:1fr;} }
+@media(max-width:640px){#home .cu-promo{padding:14px;gap:10px;flex-wrap:wrap;}#home .cu-promo-go{display:block;margin-left:auto;font-size:13px;padding:9px 14px;}#home .cat-tile{min-height:100px;}#home .cat-tile-img{width:76px;}}
+@media(prefers-reduced-motion:reduce){#home .cat-tile,#home .cu-promo,#home .dp-go{transition:none;}}
+
+/* Mobil Svit — premium model finder */
+#home .finder{position:relative;overflow:visible;isolation:isolate;padding:clamp(16px,2.2vw,28px);border:1px solid transparent;border-radius:20px;background:radial-gradient(ellipse at 100% 100%,#ff790035,transparent 38%) padding-box,radial-gradient(ellipse at 0 100%,#9c24dc55,transparent 45%) padding-box,linear-gradient(120deg,#1b1028,#321644) padding-box,linear-gradient(120deg,#b34cf0,#643080 55%,#ff7900) border-box;box-shadow:0 8px 25px #24112f26,inset 0 -2px 16px #a55ac933;scroll-margin-top:160px;}
+#home .finder-copy h2{display:flex;align-items:center;gap:14px;color:#fff;}
+#home .finder-phone{display:grid;place-items:center;flex:none;width:52px;height:52px;border:1px solid #ff943f;border-radius:14px;background:#ff790018;color:#ff943f;box-shadow:0 0 16px #ff790033;}
+#home .finder-phone svg{width:28px;height:28px;}
+#home .finder-copy p{color:#e0d2eb;margin-top:10px;}
+#home .finder-box input{border:1px solid #e4d5ed;box-shadow:0 4px 18px #10051e40;}
+#home .finder-box .search-ico{stroke:#8b649f;}
+#home .finder-box input:focus-visible{outline:2px solid #ff943f;outline-offset:3px;}
+#home .finder-list{border:1px solid #e4d5ed;max-height: min(320px,50vh);overflow-y:auto;}
+#home .finder-my[hidden]{display:none;}
+@media(max-width:1050px){#home .finder{grid-template-columns:1fr;}}
+@media(max-width:480px){#home .finder-phone{width:40px;height:40px;border-radius:11px;}#home .finder-phone svg{width:22px;height:22px;}#home .finder-copy h2{gap:10px;}#home .finder{padding:16px 12px;}}
