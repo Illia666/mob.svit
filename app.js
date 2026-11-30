@@ -238,18 +238,42 @@ async function getJSON(url) {
 
 // Формат: data/index.json + data/products-N.json (компактні рядки).
 // Рядок: [id, name, brand, sku, category, price, oldPrice, img, available, firstSeenDay, restockDay]
+// Один товар. Переклад (u) і рядок пошуку (s) рахуються лише при першому зверненні.
+// Клас замість Object.setPrototypeOf на 150 тис. обʼєктів — так сторінка стартує значно швидше.
+class Product {
+  constructor(r, base) {
+    const name = r[1], brand = r[2];
+    const print = /itsprint/i.test(name || '') || /^itsprint$/i.test(brand || '');
+    const id = String(r[0]);
+    let sku = String(r[3] || '');
+    if (sku.includes('<')) sku = sku.replace(/<.*$/s, '');
+    this.id = id;
+    this.name = name;
+    this.brand = brand;
+    this.sku = sku;
+    this.category = r[4];
+    this.price = print ? 249 : r[5];
+    this.oldPrice = print ? 399 : r[6];
+    this.img = r[7] && !/^https?:/.test(r[7]) ? base + r[7] : r[7];
+    this.available = r[8] === 1;
+    this.fs = r[9] || 0;
+    this.ra = r[10] || 0;
+    this.br = cleanBrand(brand, name);
+    this.n = parseInt(id, 10) || 0;
+    const u = id.indexOf('_');
+    this.k = u > 0 ? id.slice(0, u) : id;
+  }
+  get u() { return (this._u ??= toUk(this.name)); }
+  get s() { return (this._s ??= `${this.name} ${this.u} ${this.br} ${this.sku}`.toLowerCase()); }
+}
+
 async function loadDB() {
   try {
     const idx = await getJSON('data/index.json');
     const base = idx.imgBase || '';
     const chunks = await Promise.all(idx.parts.map((f) => getJSON('data/' + f)));
-    const products = chunks.flat().map((r) => ({
-      id: r[0], name: r[1], brand: r[2], sku: r[3], category: r[4],
-      price: /itsprint/i.test(r[1] || '') || /^itsprint$/i.test(r[2] || '') ? 249 : r[5],
-      oldPrice: /itsprint/i.test(r[1] || '') || /^itsprint$/i.test(r[2] || '') ? 399 : r[6],
-      img: r[7] && !/^https?:/.test(r[7]) ? base + r[7] : r[7], available: r[8] === 1,
-      fs: r[9] || 0, ra: r[10] || 0
-    }));
+    const products = [];
+    for (const ch of chunks) for (let i = 0; i < ch.length; i++) products.push(new Product(ch[i], base));
     return { categories: idx.categories, products, updated: idx.updated };
   } catch {
     // каталог не завантажився — нижче повернемо порожній стан
@@ -281,27 +305,17 @@ const isNewP = (p) => p.fs > 0 && DAY - p.fs <= NEW_DAYS;
 const isArrP = (p) => p.ra > 0 && DAY - p.ra <= ARRIVAL_DAYS;
 
 function cleanBrand(b, name) {
-  const v = String(b || '').replace(/<.*$/s, '').trim();
+  let v = String(b || '');
+  if (v.includes('<')) v = v.replace(/<.*$/s, '');
+  v = v.trim();
   if (!v || /^\d+$/.test(v)) return /itsprint/i.test(name || '') ? 'itsPrint' : '';
   return v;
 }
 
-// Переклад і рядок пошуку для 130 тис. товарів на старті не потрібні — рахуємо ліниво
-const PROD_PROTO = {
-  get u() { return (this._u ??= toUk(this.name)); },
-  get s() { return (this._s ??= `${this.name} ${this.u} ${this.br} ${this.sku}`.toLowerCase()); }
-};
 let realNew = 0;
 DB.products.forEach((p) => {
-  p.id = String(p.id);
-  p.sku = String(p.sku || '').replace(/<.*$/s, '');
-  p.br = cleanBrand(p.brand, p.name);
-  Object.setPrototypeOf(p, PROD_PROTO);   // p.u (переклад) і p.s (рядок пошуку) рахуються лише при першому зверненні
-  p.n = parseInt(p.id, 10) || 0;
-  const u = p.id.indexOf('_');
-  p.k = u > 0 ? p.id.slice(0, u) : p.id;
   byId.set(p.id, p);
-  if (u > 0) {
+  if (p.k !== p.id) {
     const arr = groupIndex.get(p.k);
     arr ? arr.push(p) : groupIndex.set(p.k, [p]);
   }
