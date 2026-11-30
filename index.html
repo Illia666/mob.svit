@@ -171,7 +171,7 @@
     </section>
 
     <section class="trust" id="trust" aria-label="Інформація для покупців"></section>
-    <section class="reviews" id="reviews" aria-labelledby="revTitle" hidden></section>
+    <section class="reviews" id="reviews" aria-labelledby="revTitle"></section>
   </section>
 
   <!-- КАТАЛОГ -->
@@ -375,6 +375,28 @@
     </form>
     <div id="trackOut" aria-live="polite"></div>
   </div>
+</dialog>
+<dialog id="revD" aria-labelledby="revDT">
+  <form method="dialog"><button class="x" aria-label="Закрити">×</button></form>
+  <form id="revForm" class="rv-form" novalidate>
+    <h2 id="revDT">Написати відгук</h2>
+    <div class="rv-label">Оцініть магазин</div>
+    <div class="rv-pick" id="rvPick" role="radiogroup" aria-label="Оцінка"></div>
+    <label class="rv-label" for="rvName">Ваше імʼя</label>
+    <input id="rvName" name="name" maxlength="40" autocomplete="given-name" placeholder="Наприклад, Олена">
+    <label class="rv-label" for="rvPros">Переваги</label>
+    <textarea id="rvPros" name="pros" rows="2" maxlength="300"></textarea>
+    <label class="rv-label" for="rvCons">Недоліки</label>
+    <textarea id="rvCons" name="cons" rows="2" maxlength="300"></textarea>
+    <label class="rv-label" for="rvComm">Коментар</label>
+    <textarea id="rvComm" name="comment" rows="4" maxlength="1000"></textarea>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p id="rvMsg" class="rv-msg" role="status"></p>
+    <div class="rv-actions">
+      <button type="button" class="rv-cancel" id="rvCancel">Скасувати</button>
+      <button type="submit" class="buy" id="rvSend" disabled>Відправити</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="pd"></dialog>
 

@@ -1,4 +1,4 @@
-import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, SHOP, INFO, REVIEWS, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
+import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
 import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
 
 /* ====================================================================
@@ -2397,15 +2397,135 @@ function renderInfoBlocks() {
     ? `<span class="foot-h">Звʼязок з нами</span><ul class="contact-list">${contacts.slice(0, 4).map(contactLine).join('')}</ul>`
     : '';
 
-  const rv = (REVIEWS || []).filter((r) => r && r.text);
-  const box = $('#reviews');
-  box.hidden = !rv.length;
-  if (rv.length) {
-    box.innerHTML = `<div class="shelf-head"><h2 id="revTitle">Відгуки покупців</h2></div>
-      <div class="rev-grid">${rv.map((r) => `<figure class="rev"><div class="stars" role="img" aria-label="Оцінка ${+r.rating || 5} з 5">${'★'.repeat(Math.min(5, Math.max(1, +r.rating || 5)))}</div>
-        <blockquote>${esc(r.text)}</blockquote><figcaption><b>${esc(r.name || 'Покупець')}</b>${r.city ? `, ${esc(r.city)}` : ''}${r.date ? ` · ${esc(r.date)}` : ''}</figcaption></figure>`).join('')}</div>`;
-  }
+  initReviews();
 }
+
+/* ====================================================================
+   Відгуки покупців (зберігаються в Google Таблиці, вкладка «Відгуки»)
+   ==================================================================== */
+const REV_PAGE = 5;
+const REV_LABELS = ['Погано', 'Задовільно', 'Добре', 'Дуже добре', 'Відмінно'];
+const REV_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
+const rev = { list: [], total: 0, stats: null, loading: false, loaded: false, failed: false, started: false };
+
+const revStars = (n) => `<span class="rv-stars" role="img" aria-label="Оцінка ${n} з 5">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= Math.round(n) ? 'on' : ''}">${REV_STAR}</i>`).join('')}</span>`;
+const revDate = (s) => {
+  const d = new Date(s);
+  return isNaN(d) ? '' : d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' }) + ' р.';
+};
+
+async function revLoad(more) {
+  if (!ORDER_ENDPOINT || rev.loading) { if (!ORDER_ENDPOINT) { rev.failed = true; rev.loaded = true; renderReviews(); } return; }
+  rev.loading = true; renderReviews();
+  try {
+    const r = await fetch(`${ORDER_ENDPOINT}?action=reviews&offset=${more ? rev.list.length : 0}&limit=${REV_PAGE}`);
+    const j = await r.json();
+    if (!j || !j.ok) throw new Error('bad');
+    rev.list = more ? rev.list.concat(j.reviews || []) : (j.reviews || []);
+    rev.total = j.total || 0;
+    rev.stats = j.stats || null;
+    rev.failed = false;
+  } catch (e) { rev.failed = true; }
+  rev.loading = false; rev.loaded = true; renderReviews();
+}
+
+function renderReviews() {
+  const box = $('#reviews');
+  const s = rev.stats;
+  const count = s ? s.count : 0;
+  const dist = (s && s.dist) || [0, 0, 0, 0, 0];
+  const aside = `<aside class="rv-sum">
+      <h2 id="revTitle">Відгуки</h2>
+      ${count ? `<div class="rv-avg"><b>${Number(s.avg).toFixed(2).replace(/0$/, '')}</b>${revStars(s.avg)}</div>
+        <p class="rv-cnt">На основі ${count} ${count % 10 === 1 && count % 100 !== 11 ? 'відгуку' : 'відгуків'}</p>
+        <ul class="rv-bars">${[5, 4, 3, 2, 1].map((n) => `<li><span>${n} <i>${REV_STAR}</i></span><div><em style="width:${count ? (dist[n - 1] / count * 100).toFixed(1) : 0}%"></em></div><b>${dist[n - 1]}</b></li>`).join('')}</ul>`
+        : '<p class="rv-cnt">Поки що немає оцінок</p>'}
+      <button type="button" class="rv-write" id="rvWrite">Написати відгук</button>
+    </aside>`;
+  let main;
+  if (!rev.loaded) main = '<p class="rv-note">Завантажуємо відгуки…</p>';
+  else if (rev.failed && !rev.list.length) main = '<p class="rv-note">Не вдалося завантажити відгуки. Спробуйте оновити сторінку пізніше.</p>';
+  else if (!rev.list.length) main = '<p class="rv-note">Поки що немає відгуків. Будьте першим!</p>';
+  else main = `<div class="rv-list">${rev.list.map((r) => `<article class="rv-item">
+        <header><b>${esc(r.name || 'Покупець')}</b>${revStars(r.rating)}<time>${esc(revDate(r.date))}</time></header>
+        ${r.pros ? `<p><span>Переваги:</span> ${esc(r.pros)}</p>` : ''}
+        ${r.cons ? `<p><span>Недоліки:</span> ${esc(r.cons)}</p>` : ''}
+        ${r.comment ? `<p>${esc(r.comment)}</p>` : ''}
+      </article>`).join('')}</div>
+      ${rev.list.length < rev.total ? `<button type="button" class="rv-more" id="rvMore"${rev.loading ? ' disabled' : ''}>${rev.loading ? 'Завантажуємо…' : 'Завантажити ще'}</button>` : ''}`;
+  box.innerHTML = `<div class="rv-wrap">${aside}<div class="rv-main">${main}</div></div>`;
+  box.hidden = false;
+}
+
+function initReviews() {
+  const box = $('#reviews');
+  renderReviews();
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('#rvWrite')) openReviewForm();
+    else if (e.target.closest('#rvMore')) revLoad(true);
+  });
+  const go = () => { if (!rev.started) { rev.started = true; revLoad(false); } };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { ob.disconnect(); go(); } }, { rootMargin: '600px' }).observe(box);
+  } else go();
+}
+
+const revD = $('#revD'), revForm = $('#revForm');
+let revRating = 0;
+function revSyncBtn() {
+  const f = new FormData(revForm);
+  const hasText = ['pros', 'cons', 'comment'].some((k) => String(f.get(k) || '').trim());
+  $('#rvSend').disabled = !(revRating && hasText);
+}
+function revSetRating(n) {
+  revRating = n;
+  $('#rvPick').querySelectorAll('button').forEach((b) => {
+    const v = +b.dataset.v;
+    b.classList.toggle('on', v <= n);
+    b.setAttribute('aria-checked', String(v === n));
+  });
+  revSyncBtn();
+}
+$('#rvPick').innerHTML = REV_LABELS.map((l, i) => `<button type="button" role="radio" aria-checked="false" data-v="${i + 1}" aria-label="${l}">${REV_STAR}<small>${l}</small></button>`).join('');
+$('#rvPick').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) revSetRating(+b.dataset.v); });
+revForm.addEventListener('input', revSyncBtn);
+$('#rvCancel').addEventListener('click', () => revD.close());
+
+function openReviewForm() {
+  revForm.reset(); revSetRating(0);
+  const m = $('#rvMsg'); m.textContent = ''; m.className = 'rv-msg';
+  revD.showModal();
+}
+
+revForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(revForm), msg = $('#rvMsg'), btn = $('#rvSend');
+  msg.className = 'rv-msg';
+  if (fd.get('website')) { revD.close(); return; }
+  if (!revRating) { msg.textContent = 'Оберіть оцінку.'; msg.classList.add('err'); return; }
+  let last = 0; try { last = +localStorage.getItem('ms_rev_t') || 0; } catch (e2) {}
+  if (Date.now() - last < 60000) { msg.textContent = 'Зачекайте хвилинку перед наступним відгуком.'; msg.classList.add('err'); return; }
+  if (!ORDER_ENDPOINT) { msg.textContent = 'Відгуки тимчасово недоступні.'; msg.classList.add('err'); return; }
+  const payload = {
+    action: 'review', rating: revRating,
+    name: String(fd.get('name') || '').trim().slice(0, 40),
+    pros: String(fd.get('pros') || '').trim().slice(0, 300),
+    cons: String(fd.get('cons') || '').trim().slice(0, 300),
+    comment: String(fd.get('comment') || '').trim().slice(0, 1000)
+  };
+  btn.disabled = true; btn.textContent = 'Надсилаємо…';
+  try {
+    await sendOrder(payload);
+    try { localStorage.setItem('ms_rev_t', String(Date.now())); } catch (e2) {}
+    revForm.reset(); revSetRating(0);
+    msg.textContent = 'Дякуємо! Відгук зʼявиться на сайті після перевірки.'; msg.classList.add('ok');
+    setTimeout(() => { if (revD.open) revD.close(); }, 2200);
+  } catch (err) {
+    msg.textContent = 'Не вдалося надіслати відгук. Спробуйте ще раз.'; msg.classList.add('err');
+    revSyncBtn();
+  }
+  btn.textContent = 'Відправити';
+});
 
 function openInfo(id = 'delivery') {
   const d = $('#infoD');

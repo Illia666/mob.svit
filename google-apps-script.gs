@@ -22,6 +22,7 @@ function doPost(e) {
   lock.waitLock(20000);
   try {
     var d = JSON.parse(e.postData.contents);
+    if (d && d.action === 'review') return out_(addReview_(d));
     if (!d || !d.id || !d.items || !d.items.length || !d.name || !d.phone) return out_({ ok: false, error: 'bad data' });
 
     var sh = sheet_();
@@ -158,6 +159,10 @@ function testTelegram() {
 // Відстеження: /exec?action=track&q=<номер замовлення або телефон>
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  if (p.action === 'reviews') {
+    try { return out_(reviews_(+p.offset || 0, Math.min(+p.limit || 5, 20))); }
+    catch (err) { return out_({ ok: false, error: String(err) }); }
+  }
   if (p.action === 'track') {
     try { return out_(track_(String(p.q || ''))); }
     catch (err) { return out_({ ok: false, error: String(err) }); }
@@ -192,6 +197,98 @@ function track_(q) {
     });
   }
   return { ok: true, orders: res };
+}
+
+/**
+ * ВІДГУКИ — вкладка «Відгуки» у цій же таблиці (створюється сама).
+ * Нові відгуки з сайту потрапляють зі статусом «На модерації» і НЕ показуються на сайті.
+ * Щоб опублікувати — у стовпці «Статус» виберіть «Опубліковано»; щоб сховати — «Приховано».
+ * Після додавання цього коду: Розгорнути → Керувати розгортаннями → олівець → Нова версія.
+ */
+var REV_SHEET = 'Відгуки';
+var REV_HEADERS = ['Дата', 'Оцінка', 'Імʼя', 'Переваги', 'Недоліки', 'Коментар', 'Статус'];
+var REV_STATUSES = ['На модерації', 'Опубліковано', 'Приховано'];
+
+function revSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(REV_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(REV_SHEET);
+    sh.appendRow(REV_HEADERS);
+    sh.getRange(1, 1, 1, REV_HEADERS.length).setFontWeight('bold').setBackground('#fff0e4');
+    sh.setFrozenRows(1);
+    sh.setColumnWidths(4, 3, 260);
+    sh.getRange(2, 7, 1000, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(REV_STATUSES, true).setAllowInvalid(false).build());
+  }
+  return sh;
+}
+
+function clean_(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max);
+}
+
+function addReview_(d) {
+  if (d.website) return { ok: true };                       // пастка для ботів
+  var rating = Math.round(+d.rating);
+  var pros = clean_(d.pros, 300), cons = clean_(d.cons, 300), comment = clean_(d.comment, 1000);
+  if (!(rating >= 1 && rating <= 5) || !(pros || cons || comment)) return { ok: false, error: 'bad data' };
+  var name = clean_(d.name, 40) || 'Покупець';
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = revSheet_();
+    var row = sh.getLastRow() + 1;
+    sh.appendRow([new Date(), rating, name, pros, cons, comment, 'На модерації']);
+    sh.getRange(row, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+    sh.getRange(row, 4, 1, 3).setWrap(true);
+    // захист від формул: текст, що починається з = + - @, зберігаємо як текст
+    sh.getRange(row, 3, 1, 4).setNumberFormat('@');
+    sh.getRange(row, 3, 1, 4).setValues([[name, pros, cons, comment]]);
+  } finally {
+    lock.releaseLock();
+  }
+  try { notifyReview_(rating, name, pros, cons, comment); } catch (e) { /* Telegram не має ламати відгук */ }
+  return { ok: true };
+}
+
+function reviews_(offset, limit) {
+  var sh = revSheet_(), last = sh.getLastRow();
+  var empty = { ok: true, reviews: [], total: 0, stats: { count: 0, avg: 0, dist: [0, 0, 0, 0, 0] } };
+  if (last < 2) return empty;
+  var rows = sh.getRange(2, 1, last - 1, REV_HEADERS.length).getValues();
+  var pub = [], dist = [0, 0, 0, 0, 0], sum = 0;
+  for (var i = rows.length - 1; i >= 0; i--) {            // від нових до старих
+    var r = rows[i];
+    if (String(r[6]).trim() !== 'Опубліковано') continue;
+    var n = Math.round(+r[1]);
+    if (!(n >= 1 && n <= 5)) continue;
+    dist[n - 1]++; sum += n;
+    pub.push({
+      date: r[0] instanceof Date ? r[0].toISOString() : String(r[0]),
+      rating: n, name: String(r[2] || ''), pros: String(r[3] || ''), cons: String(r[4] || ''), comment: String(r[5] || '')
+    });
+  }
+  if (!pub.length) return empty;
+  return {
+    ok: true, total: pub.length, reviews: pub.slice(offset, offset + limit),
+    stats: { count: pub.length, avg: Math.round(sum / pub.length * 100) / 100, dist: dist }
+  };
+}
+
+function notifyReview_(rating, name, pros, cons, comment) {
+  var pr = PropertiesService.getScriptProperties();
+  var token = pr.getProperty('TG_TOKEN'), chat = pr.getProperty('TG_CHAT');
+  if (!token || !chat) return;
+  var stars = new Array(rating + 1).join('★') + new Array(6 - rating).join('☆');
+  var text = '⭐ <b>Новий відгук (на модерації)</b>\n' + stars + '\n👤 ' + h_(name) +
+    (pros ? '\n➕ ' + h_(pros) : '') + (cons ? '\n➖ ' + h_(cons) : '') + (comment ? '\n💬 ' + h_(comment) : '') +
+    '\n\nОпублікувати: у вкладці «Відгуки» змініть статус на «Опубліковано».';
+  UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ chat_id: chat, text: text.slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true })
+  });
 }
 
 function sheet_() {
