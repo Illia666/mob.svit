@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://your-domain.ua/sitemap.xml
+Sitemap: https://mobsvit.com.ua/sitemap.xml
