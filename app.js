@@ -1007,20 +1007,28 @@ function priceHTML(p) {
 function cardHTML(g) {
   ensureNames(g);
   const p = g.v[g.i], multi = g.v.length > 1;
+  const meta = multi
+    ? `<span class="vl">${esc(ukLabel(g.lb[g.i]))}</span>`
+    : `${p.sku ? `<span class="sku">Артикул: ${esc(p.sku)}</span>` : (p.br ? `<span class="br">${esc(p.br)}</span>` : '<span class="sku">&nbsp;</span>')}`;
   return `<article class="card${p.available ? '' : ' is-out'}" tabindex="0" data-k="${esc(g.k)}">
     <div class="thumb${p.img ? '' : ' noimg'}">
       <img src="${esc(p.img)}" alt="${esc(g.nm)}" loading="lazy" decoding="async" width="300" height="400">
       <div class="ph">Фото відсутнє</div>
       <div class="badges">${badgesHTML(p)}</div>
     </div>
-    ${multi ? `<div class="sws" role="group" aria-label="Варіанти">${swatchesHTML(g)}</div>` : ''}
+    <div class="sws${multi ? '' : ' is-empty'}" role="group" aria-label="Варіанти">${multi ? swatchesHTML(g) : ''}</div>
+    <div class="meta">${meta}</div>
     <h3>${esc(g.nm)}</h3>
-    <div class="meta">${multi ? `<span class="vl">${esc(ukLabel(g.lb[g.i]))}</span>` : `${esc(p.br)}${p.sku ? `${p.br ? ' · ' : ''}арт. ${esc(p.sku)}` : ''}`}</div>
     <div class="foot">
       <span class="price">${priceHTML(p)}</span>
-      <span class="stock ${p.available ? 'ok' : 'no'}">${p.available ? 'В наявності' : 'Немає'}</span>
     </div>
-    <button type="button" class="add-mini" data-add="${esc(p.id)}" ${p.available ? '' : 'disabled'}>${p.available ? 'У кошик' : 'Немає в наявності'}</button>
+    <div class="card-actions">
+      <span class="stock ${p.available ? 'ok' : 'no'}">${p.available ? 'В наявності' : 'Немає'}</span>
+      <button type="button" class="add-mini" data-add="${esc(p.id)}" ${p.available ? '' : 'disabled'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.3" fill="currentColor"/><circle cx="17" cy="19.5" r="1.3" fill="currentColor"/></svg>
+        <span>${p.available ? 'Купити' : 'Немає'}</span>
+      </button>
+    </div>
   </article>`;
 }
 
@@ -1037,12 +1045,18 @@ function updateCard(card, g) {
   const add = $('.add-mini', card);
   add.dataset.add = p.id;
   add.disabled = !p.available;
-  add.textContent = p.available ? 'У кошик' : 'Немає в наявності';
+  const label = $('span', add);
+  if (label) label.textContent = p.available ? 'Купити' : 'Немає';
+  else add.textContent = p.available ? 'Купити' : 'Немає';
   card.classList.toggle('is-out', !p.available);
   const vl = $('.vl', card);
   if (vl) vl.textContent = ukLabel(g.lb[g.i]);
   const sws = $('.sws', card);
-  if (sws) sws.innerHTML = swatchesHTML(g);
+  if (sws) {
+    const multi = g.v.length > 1;
+    sws.classList.toggle('is-empty', !multi);
+    sws.innerHTML = multi ? swatchesHTML(g) : '';
+  }
 }
 
 function bindGrid(el, getMap) {
