@@ -1003,7 +1003,6 @@ function badgesHTML(p) {
   if (disc >= 15 || (p.available && p.price > 0 && p.price <= 199 && /чохол|чехол|скло|кабел/i.test(p.name || ''))) {
     html += '<span class="b hit">Хіт</span>';
   }
-  if (p.price >= 500) html += '<span class="b ship">Безкошт. доставка</span>';
   return html;
 }
 
