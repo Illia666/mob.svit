@@ -271,6 +271,8 @@ function casePromo(name) {
     .replace(/^чохол /, 'чехол ');
   return CASE_PROMOS.get(series);
 }
+const edits = await fetch(new URL('./store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+for(const [i,b] of Object.entries(edits.banners || {})) if(POSTERS[i]) Object.assign(POSTERS[i],b);
 class Product {
   constructor(r, base) {
     const name = r[1], brand = r[2];
@@ -287,6 +289,11 @@ class Product {
     this.oldPrice = print ? 399 : r[6];
     const promo = !print && casePromo(name);
     if (promo) [this.oldPrice, this.price] = promo;
+    const override = edits.prices?.[id];
+    if (override && Number.isFinite(override.price)) {
+      this.price = override.price;
+      this.oldPrice = override.oldPrice || 0;
+    }
     this.img = r[7] && !/^https?:/.test(r[7]) ? base + r[7] : r[7];
     this.available = r[8] === 1;
     this.fs = r[9] || 0;
