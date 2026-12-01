@@ -4890,3 +4890,40 @@ dialog[open] {
 @media(hover:hover){#catalogView #typeChips .chip:hover,#catalogView #filterBar .filt-clear:hover{border-color:#ff943f;box-shadow:0 0 12px #ff790033;}#catalogView #resetModelBtn:hover{filter:brightness(1.1);}}
 @media(max-width:760px){#catalogView #filterBar .filt-panel{border-color:#b38aca55;}#catalogView #filterBar .field select{max-width:100%;}#catalogView #filterBar .bar-top{align-items:center;}#catalogView #filterBar .fsw{gap:12px;}#catalogView #filterBar .fsw .sw:not(.txt){width:28px;height:28px;}}
 @media(prefers-reduced-motion:reduce){#catalogView #typeChips .chip,#catalogView #filterBar .sw{transition:none;}}
+
+/* Mobil Svit Premium — Wave product cards */
+.card:not(.sk) {
+  min-width:0; padding:0 12px 14px; gap:8px; overflow:hidden;
+  color:#fff; border:1px solid #a55ac955; border-radius:18px;
+  background:radial-gradient(ellipse at 100% 0,#76234f 0,transparent 55%),linear-gradient(150deg,#321644,#170d24 85%);
+  box-shadow:0 5px 16px #24112f24,inset 0 -2px 8px #a55ac933;
+}
+.card:not(.sk) .thumb {
+  flex:none; margin:0 -12px 0; border-radius:17px 17px 0 0;
+  background:#fff; aspect-ratio: 1 / 1.12;
+}
+.card:not(.sk) .thumb img {padding:12px 12px 30px;}
+.card:not(.sk) .thumb::after {
+  content:""; position:absolute; inset:auto 0 0; height:24px; pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 32' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23b52cff'/%3E%3Cstop offset='1' stop-color='%23ff7900'/%3E%3C/linearGradient%3E%3ClinearGradient id='b'%3E%3Cstop stop-color='%23321644'/%3E%3Cstop offset='1' stop-color='%2376234f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 10 C100 -18 220 56 320 5 V32 H0Z' fill='url(%23b)'/%3E%3Cpath d='M0 10 C100 -18 220 56 320 5' fill='none' stroke='url(%23g)' stroke-width='2.5'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+}
+.card:not(.sk) h3 {display:block; -webkit-line-clamp:unset; -webkit-box-orient:initial; overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; min-height:0; height:auto; max-height:none; flex-shrink:0; color:#fff; font-size:14px; line-height:1.4;}
+.card:not(.sk) .meta,.card:not(.sk) .meta .sku,.card:not(.sk) .meta .br {color:#d0bfdc;}
+.card:not(.sk) .meta .vl {color:#fff;}
+.card:not(.sk) .price {color:#ff9b24;font-size:21px;}
+.card:not(.sk) .price .old {color:#c9b9d2;}
+.card:not(.sk) .stock.ok {color:#a5efab;background:#254734;}
+.card:not(.sk) .stock.no {color:#e2d4e9;background:#ffffff18;}
+.card:not(.sk) .add-mini:not(:disabled):not(.done) {background:linear-gradient(135deg,#ff5400,#ff9100);color:#fff;}
+.card:not(.sk) .add-mini:disabled {background:#ffffff15;color:#d0bfdc;}
+.card:not(.sk) .fav-toggle {background:#fff;color:#24112f;}
+.card:not(.sk) .fav-toggle.selected {color:#e34a43;}
+.card:not(.sk) .sw.on {box-shadow:0 0 0 2px #321644,0 0 0 4px #ff7900;}
+.card:not(.sk) .sw-more {color:#ffb77d;}
+.card:not(.sk) .sw.txt {background:#ffffff18;color:#fff;border-color:#ffffff44;}
+.card:not(.sk) .sws {padding:4px; height:30px;}
+.card:not(.sk) .card-actions {flex-wrap:wrap;}
+.card:not(.sk) :focus-visible,.card:not(.sk):focus-visible {outline:2px solid #ff943f;outline-offset:-2px;}
+@media(hover:hover){.card:not(.sk):hover {border-color:#ff7900;box-shadow:0 8px 22px #32164444;}.card:not(.sk) .add-mini:not(:disabled):hover {filter:brightness(1.08);}}
+@media(max-width:760px){.card:not(.sk){padding:0 8px 10px;gap:6px;}.card:not(.sk) .thumb{margin:0 -8px;}.card:not(.sk) h3{font-size:12.5px;}.card:not(.sk) .price{font-size:18px;}.card:not(.sk) .card-actions .add-mini{flex:1 0 auto;}.card:not(.sk) .thumb img{padding:8px 8px 25px;}}
+@media(max-width:420px){.card:not(.sk) .card-actions{align-items:stretch;flex-direction:column;}.card:not(.sk) .stock{text-align:center;}.card:not(.sk) .add-mini{width:100%;}}
