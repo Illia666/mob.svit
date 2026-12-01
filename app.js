@@ -1127,7 +1127,7 @@ function appendCards(groups) {
 }
 
 let refreshPending = false;
-function refresh() {
+function refresh(page = 1) {
   if (!printDone) {
     // повний каталог ще завантажується — показуємо стан очікування й оновимось автоматично
     $('#grid').innerHTML = '<p class="muted" style="padding:24px 4px">Завантажуємо каталог…</p>';
@@ -1136,16 +1136,16 @@ function refresh() {
     updateHead();
     if (!refreshPending) {
       refreshPending = true;
-      whenFull(() => { refreshPending = false; if (st.view === 'catalog') refresh(); });
+      whenFull(() => { refreshPending = false; if (st.view === 'catalog') refresh(st.page); });
     }
     return;
   }
   current = list();
-  st.page = 1;
+  st.page = Math.max(1, Math.min(page, Math.ceil(current.length / PAGE)));
   gridMap.clear();
   const grid = $('#grid');
   grid.innerHTML = '';
-  const shown = current.slice(0, PAGE);
+  const shown = current.slice(0, st.page * PAGE);
   if (shown.length) appendCards(shown);
   else grid.innerHTML = emptyHTML();
   $('#count').textContent = `${current.length.toLocaleString('uk-UA')} ${plural(current.length, ['товар', 'товари', 'товарів'])}`;
@@ -1153,6 +1153,7 @@ function refresh() {
   renderChips();
   renderFacets();
   updateHead();
+  syncCatalogRoute();
 }
 
 function more() {
@@ -1162,6 +1163,7 @@ function more() {
   st.page++;
   appendCards(current.slice(from, from + PAGE));
   $('#more').hidden = st.page * PAGE >= current.length;
+  syncCatalogRoute();
 }
 
 function emptyHTML() {
@@ -1247,6 +1249,75 @@ const here = () => {
   return p || '/';
 };
 if (location.hash.startsWith('#/')) history.replaceState(null, '', urlFor(location.hash.slice(1)));
+// Persist catalog selection in the URL, including menu regex filters.
+const catalogKeys = ['q','cat','title','special','exactModel','type','sort','fBrand','fColor','fForm','fConn','fLen','fPower','fCap','fFeat'];
+// Stable readable routes, resolved against the original model names.
+const modelSlugify = (value) => String(value).normalize('NFKC').toLowerCase()
+  .replace(/\(\s*\d+[.,]\d+(?:\s*\/\s*\d+[.,]\d+)?\s*["”'′″]*\s*\)/g, '')
+  .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+const modelBySlug = new Map(), slugByModel = new Map();
+const reservedPaths = new Set(['catalog','checkout','custom','custom-case','favorites','cart','power-bank','p']);
+for (const [brand, groups] of Object.entries(window.MODELS_MENU || {})) {
+  for (const group of groups) for (const name of group.models || []) {
+    if (slugByModel.has(name)) continue;
+    const label = brand === 'Apple' || modelSlugify(name).startsWith(modelSlugify(brand) + '-') ? name : `${brand} ${name}`;
+    let slug = modelSlugify(label), base = slug, i = 2;
+    while (reservedPaths.has(slug) || modelBySlug.has(slug)) slug = `${base}-${i++}`;
+    if (slug) { modelBySlug.set(slug, name); slugByModel.set(name, slug); }
+  }
+}
+function prettyCatalogPath(path = here()) {
+  if (path === '/catalog' || path === '/favorites' || path === '/power-bank') return true;
+  const parts = path.slice(1).split('/');
+  try { return modelBySlug.has(decodeURIComponent(parts[0])) && (parts.length === 1 || (parts.length === 2 && ['cases','glass','film','cables','other'].includes(parts[1]))); } catch (_) { return false; }
+}
+function modelRouteParts(path) {
+  const parts = path.slice(1).split('/');
+  try { return { model: modelBySlug.get(decodeURIComponent(parts[0])), type: parts[1] || '' }; } catch (_) { return {}; }
+}
+function isPowerBankFilter(f) {
+  return f && !f.cats && !f.scope && !f.brand && [].concat(f.re || []).length === 1 && [].concat(f.re)[0].source === 'power.?bank|повербанк|павербанк' && [].concat(f.re)[0].flags === 'i';
+}
+function catalogRoute() {
+  const params = new URLSearchParams();
+  for (const key of catalogKeys) if (st[key]) params.set(key, st[key]);
+  if (!st.stock) params.set('stock','0');
+  if (st.page > 1) params.set('page', String(st.page));
+  if (st.f) {
+    const {cats, scope, brand, re} = st.f;
+    params.set('filter', JSON.stringify({cats, scope, brand, re: re ? [].concat(re).map(r => [r.source,r.flags]) : undefined}));
+  }
+  let path = '/catalog';
+  if (st.special === 'favorites') { path = '/favorites'; params.delete('special'); }
+  else if (slugByModel.has(st.exactModel)) {
+    path = '/' + encodeURIComponent(slugByModel.get(st.exactModel)); params.delete('exactModel');
+    if (['cases','glass','film','cables','other'].includes(st.type)) { path += '/' + st.type; params.delete('type'); }
+  } else if (isPowerBankFilter(st.f)) { path = '/power-bank'; params.delete('filter'); if (st.title === 'Power Bank') params.delete('title'); }
+  return path + (params.size ? '?' + params.toString() : '');
+}
+function restoreCatalog() {
+  const params = new URLSearchParams(location.search);
+  clearFilters();
+  for (const key of catalogKeys) st[key] = params.get(key) || '';
+  const pretty = modelRouteParts(here());
+  if (pretty.model) { st.exactModel = pretty.model; st.type = pretty.type; }
+  if (here() === '/favorites') st.special = 'favorites';
+  st.stock = params.get('stock') !== '0';
+  st.page = Math.max(1, Math.min(10000, parseInt(params.get('page'),10) || 1));
+  try {
+    const f = JSON.parse(params.get('filter') || 'null');
+    if (f && typeof f === 'object') st.f = {cats: Array.isArray(f.cats) ? f.cats.filter(x => typeof x === 'string') : undefined, scope: typeof f.scope === 'string' ? f.scope : undefined, brand: typeof f.brand === 'string' ? f.brand : undefined, re: Array.isArray(f.re) ? f.re.map(r => new RegExp(r[0],r[1])) : undefined};
+  } catch (_) { st.f = null; }
+  if (here() === '/power-bank') { st.f = { re: /power.?bank|повербанк|павербанк/i }; st.title ||= 'Power Bank'; }
+  $('#q').value = st.q; $('#clearSearch').hidden = !st.q;
+  $('#cat').value = st.cat; $('#sort').value = st.sort; $('#stock').checked = st.stock;
+}
+function syncCatalogRoute() {
+  if (st.view !== 'catalog' || !prettyCatalogPath()) return;
+  const r = catalogRoute();
+  history.replaceState(history.state, '', urlFor(r));
+  lastViewHash = r;
+}
 let lastViewHash = null;
 let closingByRoute = false, pushedEntry = false, skipRoute = false;
 const HOME_TITLE = 'Mobil Svit — аксесуари для смартфонів: чохли, скло, зарядки, кабелі';
@@ -1263,13 +1334,15 @@ function route() {
   if (pm) history.replaceState(null, '', urlFor('/'));
   if ($('#pd').open) {
     closingByRoute = true; $('#pd').close(); closingByRoute = false;
-    if (here() === lastViewHash) return;
+    if (here() + location.search === lastViewHash) return;
   }
+  if (prettyCatalogPath()) restoreCatalog();
   applyView(here());
-  lastViewHash = here();
+  if (here() === '/cart') { drawCart(); if (!$('#cartD').open) $('#cartD').showModal(); }
+  lastViewHash = here() + location.search;
 }
 function applyView(hash) {
-  const v = hash.startsWith('/catalog') ? 'catalog' : hash.startsWith('/checkout') ? 'checkout' : hash.startsWith('/custom') ? 'custom' : 'home';
+  const v = prettyCatalogPath(hash) ? 'catalog' : hash.startsWith('/checkout') ? 'checkout' : hash.startsWith('/custom') ? 'custom' : 'home';
   st.view = v;
   $('#home').hidden = v !== 'home';
   $('#catalogView').hidden = v !== 'catalog';
@@ -1277,15 +1350,15 @@ function applyView(hash) {
   $('#customView').hidden = v !== 'custom';
   if (v !== 'checkout') $('#coDone').hidden = true;
   closeMenus();
-  if (v === 'catalog') refresh();
+  if (v === 'catalog') refresh(st.page);
   else if (v === 'checkout') { renderCheckout(); document.title = 'Оформлення замовлення — Mobil Svit'; }
   else if (v === 'custom') document.title = 'Свій дизайн чохлів — Mobil Svit';
   else document.title = HOME_TITLE;
   window.scrollTo({ top: 0 });
 }
 function navigate(v) {
-  const h = v === 'catalog' ? '/catalog' : v === 'checkout' ? '/checkout' : v === 'custom' ? '/custom' : '/';
-  if (here() !== h) history.pushState(null, '', urlFor(h));
+  const h = v === 'catalog' ? catalogRoute() : v === 'checkout' ? '/checkout' : v === 'custom' ? '/custom-case' : '/';
+  if (here() + location.search !== h) history.pushState(null, '', urlFor(h));
   route();
 }
 window.addEventListener('popstate', route);
@@ -1304,9 +1377,10 @@ document.addEventListener('click', (e) => {
   const u = new URL(a.href, document.baseURI);
   if (u.origin !== location.origin || !u.pathname.startsWith(BASE.replace(/\/$/, ''))) return;
   const r = u.pathname === BASE.replace(/\/$/, '') ? '/' : u.pathname.slice(BASE.length - 1) || '/';
-  if (!/^\/(catalog|checkout|custom)?$/.test(r)) return;
+  if (!/^\/(catalog|checkout|custom|custom-case)?$/.test(r) && !prettyCatalogPath(r)) return;
   e.preventDefault();
-  navigate(r === '/catalog' ? 'catalog' : r === '/checkout' ? 'checkout' : r === '/custom' ? 'custom' : 'home');
+  if (prettyCatalogPath(r)) { history.pushState(null, '', urlFor(r + u.search)); route(); }
+  else navigate(r === '/checkout' ? 'checkout' : r.startsWith('/custom') ? 'custom' : 'home');
 });
 
 function clearFilters() {
@@ -1321,6 +1395,7 @@ function clearFilters() {
 function openCatalog(patch = {}) {
   clearFilters();
   Object.assign(st, patch);
+  st.page = 1;
   if (patch.cat) $('#cat').value = patch.cat;
   navigate('catalog');
 }
@@ -2078,7 +2153,7 @@ function openProduct(g, fromRoute = false) {
   d.innerHTML = pdHTML(g);
   if (!d.open) d.showModal();
   if (!fromRoute) {
-    if (lastViewHash === null) lastViewHash = here();
+    if (lastViewHash === null) lastViewHash = here() + location.search;
     history.pushState(null, '', productHash(g));
     pushedEntry = true;
   }
@@ -3022,7 +3097,7 @@ finderMy();
 // Конструктор «Свій дизайн чохлів»: збережені макети повертаємо в кошик до першого route()
 registerSaved(byId, cart);
 // Якщо сторінку відкрито одразу на каталозі / оформленні / товарі або в кошику є чохли itsPrint — чекаємо повний каталог
-if (!printDone && (/^\/(catalog|checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
+if (!printDone && (prettyCatalogPath() || /^\/(checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
 initCustomCase({
   $, $$, esc, money, byId, finderSearch,
   addToCart: (id) => {
