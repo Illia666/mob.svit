@@ -1035,6 +1035,7 @@ function cardHTML(g) {
       <div class="ph">Фото відсутнє</div>
       <div class="badges">${badgesHTML(p)}</div>
       ${favoriteHTML(p)}
+      <button type="button" class="ms-quick" aria-label="Швидкий перегляд">Швидкий перегляд</button>
     </div>
     <div class="sws${multi ? '' : ' is-empty'}" role="group" aria-label="Варіанти">${multi ? swatchesHTML(g) : ''}</div>
     <div class="meta">${meta}</div>
@@ -1087,6 +1088,7 @@ function bindGrid(el, getMap) {
     const g = getMap().get(card.dataset.k);
     if (!g) return;
     if (e.target.closest('.fav-toggle')) return;
+    if (e.target.closest('.ms-quick')) { openProduct(g, false, true); return; }
     const sw = e.target.closest('.sw');
     if (sw) { g.i = +sw.dataset.i; updateCard(card, g); return; }
     if (e.target.closest('.sw-more')) { openProduct(g); return; }
@@ -1333,7 +1335,7 @@ function route() {
   }
   if (pm) history.replaceState(null, '', urlFor('/'));
   if ($('#pd').open) {
-    closingByRoute = true; $('#pd').close(); closingByRoute = false;
+    closingByRoute = true; $('#pd').close();
     if (here() + location.search === lastViewHash) return;
   }
   if (prettyCatalogPath()) restoreCatalog();
@@ -2015,11 +2017,11 @@ function bundleHTML(p) {
     const q = f[k], old = p.price + q.price, now = disc(p.price) + disc(q.price);
     return `<div class="bundle-row">${thumb(q)}
       <div class="bundle-txt"><b>${label}</b><span>${esc(q.u)}</span></div>
-      <div class="bundle-pr"><b>${money(now)}</b><s>${money(old)}</s></div>
+      <div class="bundle-pr"><b>${money(now)}</b><s>${money(old)}</s><small>Економія ${money(old-now)}</small></div>
       <button type="button" class="bundle-add" data-bundle="${esc(q.id)}">Додати комплект</button></div>`;
   });
   if (!rows.length) return '';
-  return `<div class="bundle"><div class="bundle-h">Так дешевше <span>−${BUNDLE_DISCOUNT}%</span></div>${rows.join('')}</div>`;
+  return `<div class="bundle"><div class="bundle-h">Разом дешевше <span>−${BUNDLE_DISCOUNT}%</span></div>${rows.join('')}</div>`;
 }
 
 /* «З цим товаром купують» */
@@ -2097,7 +2099,25 @@ function alsoHTML(p) {
       <button type="button" class="also-add" data-add="${esc(q.id)}">У кошик</button></div>`).join('')}</div></div>`;
 }
 
-let pdG = null;
+let pdG = null, pdQuick = false;
+const recentMap = new Map();
+let recentIds = [];
+try { const r = JSON.parse(localStorage.getItem('ms_recent_v1') || '[]'); if (Array.isArray(r)) recentIds = r.filter(x => typeof x === 'string').slice(0, 12); } catch {}
+function renderRecent() {
+  const grid = $('#recentGrid');
+  recentMap.clear();
+  const groups = recentIds.map(id => byId.get(id)).filter(Boolean).map(groupFor).filter((g,i,a) => a.findIndex(x=>x.k===g.k)===i);
+  groups.forEach(g=>recentMap.set(g.k,g));
+  grid.innerHTML = groups.map(cardHTML).join('');
+  $('#recentShelf').hidden = !groups.length;
+}
+function rememberProduct(p) {
+  recentIds = [p.id, ...recentIds.filter(id=>id!==p.id && byId.get(id)?.k!==p.k)].slice(0,12);
+  try { localStorage.setItem('ms_recent_v1',JSON.stringify(recentIds)); } catch {}
+  renderRecent();
+}
+bindGrid($('#recentGrid'),()=>recentMap);
+$('#recentClear').addEventListener('click',()=>{recentIds=[];try{localStorage.removeItem('ms_recent_v1');}catch{}renderRecent();});
 function pdHTML(g) {
   ensureNames(g);
   const p = g.v[g.i], multi = g.v.length > 1;
@@ -2109,19 +2129,20 @@ function pdHTML(g) {
     }).join('')}</div></div>` : '';
   return `<form method="dialog"><button class="x" aria-label="Закрити">×</button></form>
     <div class="pd">
-      <div class="pd-media">${p.img ? `<img src="${esc(p.img)}" alt="${esc(g.nm)}">` : '<div class="ph" style="aspect-ratio:3/4">Фото відсутнє</div>'}</div>
+      <div class="pd-media">${p.img ? `<button type="button" class="ms-zoom" aria-label="Збільшити фото" aria-pressed="false"><img src="${esc(p.img)}" alt="${esc(p.u)}"><span>Збільшити фото ⊕</span></button>` : '<div class="ph" style="aspect-ratio:3/4">Фото відсутнє</div>'}</div>
       <div class="pd-info">
-        <h2>${esc(g.nm)}</h2>
+        <h2>${esc(p.u)}</h2>
         <div class="pd-meta">
           <span>${esc(p.br)}${p.sku ? `${p.br ? ' · ' : ''}арт. ${esc(p.sku)}` : ''}</span>
           ${p.available ? '<span class="badge-stock">В наявності</span>' : '<span class="badge-out">Немає в наявності</span>'}
+          ${pdQuick ? '<button type="button" class="pd-share" data-full>Детальніше →</button>' : ''}
           <button type="button" class="pd-share" data-share>Поділитися посиланням</button>
         </div>
         <p class="price big">${priceHTML(p)}</p>
         ${chips}
         <button class="buy" id="add" type="button" ${p.available ? '' : 'disabled'}>${p.available ? 'У кошик' : 'Немає в наявності'}</button>
         ${bundleHTML(p)}
-        ${alsoHTML(p)}
+        ${pdQuick ? '' : alsoHTML(p)}
         <dl>${specRows(p, g).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
       </div>
     </div>`;
@@ -2146,38 +2167,42 @@ function productMeta(g) {
     offers: { '@type': 'Offer', price: p.price, priceCurrency: 'UAH', availability: p.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: location.href }
   });
 }
-function openProduct(g, fromRoute = false) {
+function openProduct(g, fromRoute = false, quick = false) {
   const d = $('#pd');
+  ensureNames(g);
   hit('product', g.nm);
-  pdG = g;
+  pdG = g; pdQuick = quick;
+  d.classList.toggle('ms-full-product', !quick);
+  rememberProduct(g.v[g.i]);
   d.innerHTML = pdHTML(g);
   if (!d.open) d.showModal();
-  if (!fromRoute) {
+  if (!fromRoute && !quick) {
     if (lastViewHash === null) lastViewHash = here() + location.search;
     history.pushState(null, '', productHash(g));
     pushedEntry = true;
   }
-  productMeta(g);
-  if (!printDone) whenFull(() => { if (pdG === g && d.open) { d.innerHTML = pdHTML(g); productMeta(g); } });
+  if (!quick) productMeta(g);
+  if (!printDone) whenFull(() => { if (pdG === g && d.open) { d.innerHTML = pdHTML(g); if (!pdQuick) productMeta(g); } });
 }
 $('#pd').addEventListener('close', () => {
   $('#ldProduct')?.remove();
-  if (closingByRoute) { pushedEntry = false; return; }
+  if (closingByRoute) { closingByRoute = false; pushedEntry = false; return; }
   document.title = pageTitle();
   if (here().startsWith('/p/')) {
-    if (pushedEntry) { pushedEntry = false; skipRoute = true; history.back(); }
-    else history.replaceState(null, '', urlFor(lastViewHash || '/'));
+    pushedEntry = false; history.replaceState(null, '', urlFor(lastViewHash || '/'));
   }
 });
 $('#pd').addEventListener('click', (e) => {
   const d = e.currentTarget;
   if (e.target === d) { d.close(); return; }
+  if (e.target.closest('[data-full]')) { openProduct(pdG); return; }
+  const zoom=e.target.closest('.ms-zoom'); if(zoom){zoom.classList.toggle('zoomed');zoom.setAttribute('aria-pressed',String(zoom.classList.contains('zoomed')));return;}
   const chip = e.target.closest('.vchip');
   if (chip && pdG) {
     pdG.i = +chip.dataset.i;
     d.innerHTML = pdHTML(pdG);
-    history.replaceState(null, '', productHash(pdG));
-    productMeta(pdG);
+    rememberProduct(pdG.v[pdG.i]);
+    if (!pdQuick) { history.replaceState(null, '', productHash(pdG)); productMeta(pdG); }
     const card = $(`.card[data-k="${CSS.escape(pdG.k)}"]`);
     if (card) updateCard(card, pdG);
     return;
@@ -2185,8 +2210,8 @@ $('#pd').addEventListener('click', (e) => {
   if (e.target.closest('[data-share]')) {
     const btn = e.target.closest('[data-share]');
     const done = () => { btn.textContent = 'Посилання скопійовано ✓'; };
-    if (navigator.share) navigator.share({ title: pdG.nm, url: location.href }).catch(() => {});
-    else navigator.clipboard?.writeText(location.href).then(done, () => { prompt('Скопіюйте посилання', location.href); });
+    if (navigator.share) navigator.share({ title: pdG.nm, url: new URL(productHash(pdG),location.href).href }).catch(() => {});
+    else navigator.clipboard?.writeText(new URL(productHash(pdG),location.href).href).then(done, () => { prompt('Скопіюйте посилання', new URL(productHash(pdG),location.href).href); });
     return;
   }
   const ab = e.target.closest('[data-add]');
@@ -3118,6 +3143,7 @@ mounts.forEach((m) => { if (m.cur >= 0) m.show(m.cur); });
 save();
 route();
 function onPrintReady(late) {
+  renderRecent();
   if (late) fillPosterImages();
   runFacetPass();
 }

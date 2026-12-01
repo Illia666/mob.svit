@@ -5000,3 +5000,17 @@ dialog[open] {
 .card:not(.sk) .add-mini:not(:disabled):not(.done){background:linear-gradient(18deg,#ff007f 0%,#ff4200 40%,#ff9b00 100%);border:1px solid #ffb14b99;box-shadow:0 3px 12px #ff420044;color:#fff;}
 @container (max-width:185px){.card:not(.sk) .card-actions{gap:5px;}.card:not(.sk) .stock{font-size:10px;gap:4px;}.card:not(.sk) .add-mini{font-size:11px;gap:4px;}.card:not(.sk) .add-mini svg{width:13px;height:13px;}}
 @container (max-width:135px){.card:not(.sk) .card-actions{grid-template-columns:1fr;}}
+
+/* Mobil Svit — premium product experience */
+.ms-quick{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap;border:1px solid #a85ad1;background:#241034;color:#fff;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700;box-shadow:0 4px 15px #170d2440;opacity:0;transition:opacity .2s}
+.card:hover .ms-quick,.card:focus-within .ms-quick{opacity:1}
+@media(hover:none){.ms-quick{opacity:1}}
+#recentShelf[hidden]{display:none!important}.ms-recent-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+#pd{background:radial-gradient(ellipse at top right,#72234f 0,transparent 40%),linear-gradient(145deg,#321644,#170d24 65%);color:#fff;border:1px solid #a74bd2;border-radius:22px;box-shadow:0 18px 80px #170d2480;--fg:#fff;--mut:#d3c4df;--line:#ffffff25;--card:#ffffff12;--soft:#ffffff18;--acc-soft:#ff790025;--acc:#ff7900}
+#pd.ms-full-product{width:min(1240px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:calc(100dvh - 32px);max-height:calc(100dvh - 32px)}
+#pd .pd{padding:32px;gap:28px}#pd .pd-info{min-width:0}#pd .pd-info h2{color:#fff;overflow-wrap:anywhere;font-size:clamp(20px,2.2vw,30px)}
+#pd .pd-media{background:#fff;overflow:hidden;border-radius:18px;border:1px solid #ffffff55;box-shadow:0 0 28px #a64dff33}
+.ms-zoom{display:block;width:100%;background:#fff;border:0;overflow:hidden;color:#321644;cursor:zoom-in;padding:12px}.ms-zoom img{display:block;transition:transform .25s}.ms-zoom span{display:block;font-size:13px;padding:8px}.ms-zoom.zoomed{cursor:zoom-out}.ms-zoom.zoomed img{transform:scale(1.65)}
+#pd .price.big{color:#ff9700}#pd .price.big .old{color:#cbbad5}#pd .buy,#pd .bundle-add,#pd .also-add{background:linear-gradient(125deg,#ff9c00,#ff6500 55%,#e50088);color:white;border:0;border-radius:12px;font-weight:800}#pd button:disabled{opacity:.5;cursor:not-allowed}
+#pd .bundle,#pd .also,#pd .pd-info dl{background:#ffffff0b;border:1px solid #ffffff25;border-radius:16px;padding:16px;margin-top:18px;color:#fff}#pd .bundle-row,#pd .also-card{background:#ffffff0d;color:#fff;border-color:#ffffff25;border-radius:12px}#pd .bundle-pr b,#pd .also-card b{color:#ffae42}#pd .bundle-pr small{display:block;color:#a6f3a4;font-size:11px}#pd .bundle-pr s,#pd .bundle-txt span,#pd .also-card small{color:#d3c4df}#pd .vchip{color:#fff}#pd .pd-share{color:#ffb05e}#pd .badge-stock{background:#203b2d;color:#a8f5ad}#pd .badge-out{color:#ddd}#pd .x{background:#fff;color:#321644;z-index:5}#pd .also-n{white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset}
+@media(max-width:700px){.ms-recent-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#pd,#pd.ms-full-product{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}#pd .pd{grid-template-columns:1fr;padding:16px;gap:16px}#pd .pd-media{position:static}#pd .pd-media img{max-height:45vh}#pd .bundle-row{flex-wrap:wrap}#pd .pd-info dl{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}}
