@@ -251,6 +251,23 @@ async function getJSON(url) {
 // Рядок: [id, name, brand, sku, category, price, oldPrice, img, available, firstSeenDay, restockDay]
 // Один товар. Переклад (u) і рядок пошуку (s) рахуються лише при першому зверненні.
 // Клас замість Object.setPrototypeOf на 150 тис. обʼєктів — так сторінка стартує значно швидше.
+// Акційні ціни Mobil Svit: точна назва серії перед моделлю телефону.
+const CASE_PROMOS = new Map([
+  ['чехол silk full protective (aa) no logo', [399, 199]],
+  ['чехол silk full camera protective (aa) no logo', [399, 199]],
+  ['чехол ummi camshield serge ring', [499, 299]],
+  ['кожаный чехол-книжка getman gallant (pu)', [499, 309]],
+  ['чехол tpu getman liquid silk full camera', [339, 169]],
+  ['чехол silicone cover ummi lakshmi full camera (aa)', [379, 229]],
+  ['кожаный чехол-книжка classy', [399, 159]],
+]);
+function casePromo(name) {
+  const series = String(name || '').normalize('NFKC').toLowerCase().trim()
+    .replace(/\s+/g, ' ').split(/ (?:для|for) /)[0]
+    .replace(/^шкіряний чохол-книжка /, 'кожаный чехол-книжка ')
+    .replace(/^чохол /, 'чехол ');
+  return CASE_PROMOS.get(series);
+}
 class Product {
   constructor(r, base) {
     const name = r[1], brand = r[2];
@@ -265,6 +282,8 @@ class Product {
     this.category = r[4];
     this.price = print ? 249 : r[5];
     this.oldPrice = print ? 399 : r[6];
+    const promo = !print && casePromo(name);
+    if (promo) [this.oldPrice, this.price] = promo;
     this.img = r[7] && !/^https?:/.test(r[7]) ? base + r[7] : r[7];
     this.available = r[8] === 1;
     this.fs = r[9] || 0;
