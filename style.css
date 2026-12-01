@@ -4927,3 +4927,76 @@ dialog[open] {
 @media(hover:hover){.card:not(.sk):hover {border-color:#ff7900;box-shadow:0 8px 22px #32164444;}.card:not(.sk) .add-mini:not(:disabled):hover {filter:brightness(1.08);}}
 @media(max-width:760px){.card:not(.sk){padding:0 8px 10px;gap:6px;}.card:not(.sk) .thumb{margin:0 -8px;}.card:not(.sk) h3{font-size:12.5px;}.card:not(.sk) .price{font-size:18px;}.card:not(.sk) .card-actions .add-mini{flex:1 0 auto;}.card:not(.sk) .thumb img{padding:8px 8px 25px;}}
 @media(max-width:420px){.card:not(.sk) .card-actions{align-items:stretch;flex-direction:column;}.card:not(.sk) .stock{text-align:center;}.card:not(.sk) .add-mini{width:100%;}}
+
+/* Mobil Svit — selected studio, cart and checkout designs */
+:root{--ms-action:linear-gradient(115deg,#ff9400 0%,#f34b08 48%,#a500b5 100%);--ms-dark:linear-gradient(145deg,#321644,#170d24 72%);}
+#customView{padding:clamp(14px,2.5vw,32px);border-radius:22px;color:#fff;background:radial-gradient(ellipse at 100% 0,#a52b634d,transparent 35%),radial-gradient(ellipse at 0 75%,#8e1ebc45,transparent 42%),var(--ms-dark);box-shadow:0 12px 32px #32164430;}
+#customView .page-head h1,#customView .crumbs,#customView .crumbs a{color:#fff;}
+#customView .cu-steps,#customView .cu-block,#customView .cu-buy,#customView .cu-facts{background:linear-gradient(135deg,#ffffff0c,#a55ac912);border:1px solid #a55ac955;border-radius:16px;box-shadow:0 5px 18px #10051c40;}
+#customView .cu-steps li{position:relative;min-width:0;}
+#customView .cu-ico{background:#321644;color:#ffb14b;border-color:#ff943f;box-shadow:0 0 15px #ff790025;}
+#customView .cu-stage{background:radial-gradient(ellipse at center,#a52b6340,transparent 70%);border:1px solid #a55ac955;top:145px;}
+#customView .cu-stage.drag{border-color:#ff7900;}
+#customView .cu-phone{box-shadow:0 0 0 2px #c68ae5,0 0 24px #b52cff88,0 0 38px #ff790044;}
+#customView .cu-hint,#customView .cu-note,#customView .cu-label small,#customView .cu-price,#customView .cu-why,#customView .cu-facts{color:#dfcde9;}
+#customView .cu-note.ok{color:#a5efab;}#customView .cu-note.warn{color:#ffc18b;}
+#customView .cu-model input{background:#ffffff12;border-color:#a55ac977;color:#fff;}
+#customView .cu-model input::placeholder{color:#c8b4d6;}
+#customView .finder-list{background:#fff;color:#24112f;}
+#customView .link-btn{color:#ffb66e;}
+#customView .cu-mats .pill{background:#ffffff15;color:#fff;border-color:#a55ac955;}
+#customView .cu-mats .pill[aria-pressed=true]{background:linear-gradient(135deg,#ff9500,#e85a00);border-color:#ffb14b;color:#fff;}
+#customView .cu-price b{color:#ffad32;}
+#customView .cu-facts{padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+#customView .cu-facts b{display:block;color:#fff;}
+#customView .cu-zoom input{accent-color:#ff7900;}
+#customView .buy:not(:disabled),#cartD #toCheckout,#checkoutView #orderBtn:not(:disabled),.card:not(.sk) .add-mini:not(:disabled):not(.done){background:var(--ms-action);color:#fff;border:1px solid #ffad5577;box-shadow:0 4px 12px #f34b0833;}
+#customView .buy:disabled{background:#ffffff15;color:#d9c8e4;}
+#cartD{padding:12px;background:radial-gradient(ellipse at 65% 0,#76234f,transparent 55%),var(--ms-dark);border:1px solid #a55ac9;border-radius:22px;box-shadow:0 18px 65px #170d2488;}
+#cartD h2{color:#fff;padding:10px 14px;margin-bottom:12px;}
+#cartD .x{background:#f5effa;color:#321644;}
+#cartD #lines,#cartD .cart-head,#cartD #cartFoot{background:#fff;color:#24112f;padding:12px 16px;}
+#cartD .cart-head{border-radius:14px 14px 0 0;margin:0;padding-bottom:0;}
+#cartD #lines{padding-top:0;}
+#cartD #cartFoot{border-radius:0 0 14px 14px;padding-top:0;}
+#cartD #lines:has(+ #cartFoot[hidden]){border-radius:0 0 14px 14px;padding-top:12px;}
+#cartD .line-name{overflow-wrap:anywhere;}#cartD .price,#cartD .total b,#checkoutView .co-total b{color:#c64c00;}
+#cartD .qty,#checkoutView .qty{background:#f7f3fa;border-color:#e3d9ec;}
+#cartD .qty button,#checkoutView .qty button{background:#eee7f5;color:#321644;}
+#checkoutView{border-radius:22px;background:radial-gradient(ellipse at 100% 100%,#ff790022,transparent 45%),linear-gradient(135deg,#f5f1fa,#fff);padding:clamp(12px,2vw,26px);}
+#checkoutView .co-form,#checkoutView .co-sum{background:#fff;border:1px solid #e8dff0;border-radius:18px;box-shadow:0 8px 24px #32164412;}
+#checkoutView .co-form h2,#checkoutView .co-sum h2{color:#321644;}
+#checkoutView .co-form h2::before,#checkoutView .co-sum h2::before{content:'';display:inline-block;width:9px;height:9px;border-radius:3px;background:#ff7900;margin-right:9px;vertical-align:2px;}
+#checkoutView .co-form input:not([type=checkbox]),#checkoutView .co-form textarea,#checkoutView .co-form select{background:#fcfaff;border-color:#e0d6eb;}
+#checkoutView .co-form input:focus,#checkoutView .co-form textarea:focus,#checkoutView .co-form select:focus{border-color:#a55ac9;box-shadow:0 0 0 3px #a55ac91a;}
+#checkoutView .co-form input[type=checkbox]{accent-color:#ff7900;}
+#checkoutView .co-submit .buy{width:100%;}
+#checkoutView .co-sum h2{font-size:18px;margin:14px 0 0;}
+#checkoutView .co-benefits{display:grid;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid #e8dff0;}
+#checkoutView .co-benefits span{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#f3edf9;color:#321644;font-weight:600;font-size:14px;}
+#checkoutView .co-benefits svg{width:22px;height:22px;flex:none;stroke:#7826a4;fill:none;stroke-width:1.8;}
+.card:not(.sk) .stock.ok{display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#20382e;color:#a5efab;}
+.card:not(.sk) .stock.ok::before{content:'';width:7px;height:7px;border-radius:50%;background:#58dc70;flex:none;}
+@media(max-width:860px){#customView .cu-stage{position:static;}#checkoutView .co-sum{position:static;}}
+@media(max-width:480px){#customView .cu-facts{grid-template-columns:1fr;}#customView .cu-buy .buy{min-width:0;flex-basis:100%;}#customView .cu-row{flex-wrap:wrap;}#customView .cu-row .buy{max-width:100%;white-space:normal;}#cartD #lines,#cartD .cart-head,#cartD #cartFoot{padding-left:10px;padding-right:10px;}#cartD .cart-head{display:none;}#cartD #lines{border-radius:14px 14px 0 0;}#cartD .cart-actions .buy{width:100%;}#checkoutView .co-form,#checkoutView .co-sum{padding:14px;}#checkoutView .co-row{grid-template-columns:1fr;gap:5px;}#checkoutView .co-submit{display:block;}}
+
+/* Mobil Svit — final neon wave card finish */
+.card:not(.sk){
+ background:linear-gradient(165deg,#650565 0%,#35083f 45%,#190626 85%);
+ border:1px solid #a43dc5;box-shadow:0 4px 14px #32164430,inset 0 -2px 7px #b52cff44;
+ container-type:inline-size;
+}
+.card:not(.sk) .thumb::after{
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 32' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23bd00ff'/%3E%3Cstop offset='.4' stop-color='%23ff0080'/%3E%3Cstop offset='.8' stop-color='%23ff7900'/%3E%3Cstop offset='1' stop-color='%23ffad00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 10 C100 -18 220 56 320 5 V32 H0Z' fill='%23650565'/%3E%3Cpath d='M0 10 C100 -18 220 56 320 5' fill='none' stroke='url(%23g)' stroke-width='3'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+}
+.card:not(.sk) h3{font-weight:700;line-height:1.4;display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset;max-height:none;height:auto;}
+.card:not(.sk) .price{color:#ff9400;font-weight:800;}
+.card:not(.sk) .price .old{color:#c5b2ce;}
+.card:not(.sk) .card-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:stretch;}
+.card:not(.sk) .stock{display:flex;align-items:center;justify-content:center;min-height:38px;white-space:normal;text-align:center;border-radius:11px;padding:6px 4px;}
+.card:not(.sk) .stock.ok{background:#202532;color:#fff;border:1px solid #414454;}
+.card:not(.sk) .stock.ok::before{background:#24dc29;box-shadow:0 0 7px #24dc2944;}
+.card:not(.sk) .add-mini{width:100%;min-width:0;height:auto;min-height:38px;padding:7px 5px;border-radius:11px;font-size:13px;}
+.card:not(.sk) .add-mini:not(:disabled):not(.done){background:linear-gradient(18deg,#ff007f 0%,#ff4200 40%,#ff9b00 100%);border:1px solid #ffb14b99;box-shadow:0 3px 12px #ff420044;color:#fff;}
+@container (max-width:185px){.card:not(.sk) .card-actions{gap:5px;}.card:not(.sk) .stock{font-size:10px;gap:4px;}.card:not(.sk) .add-mini{font-size:11px;gap:4px;}.card:not(.sk) .add-mini svg{width:13px;height:13px;}}
+@container (max-width:135px){.card:not(.sk) .card-actions{grid-template-columns:1fr;}}
