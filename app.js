@@ -260,6 +260,9 @@ const CASE_PROMOS = new Map([
   ['чехол tpu getman liquid silk full camera', [339, 169]],
   ['чехол silicone cover ummi lakshmi full camera (aa)', [379, 229]],
   ['кожаный чехол-книжка classy', [399, 159]],
+  ['tpu чехол epic transparent 1,5mm full camera', [229, 149]],
+  ['tpu чехол getman ease logo усиленные углы full camera', [249, 179]],
+  ['tpu чехол epic transparent 1,5mm', [229, 149]],
 ]);
 function casePromo(name) {
   const series = String(name || '').normalize('NFKC').toLowerCase().trim()
