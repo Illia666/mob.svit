@@ -252,31 +252,17 @@ async function getJSON(url) {
 // Один товар. Переклад (u) і рядок пошуку (s) рахуються лише при першому зверненні.
 // Клас замість Object.setPrototypeOf на 150 тис. обʼєктів — так сторінка стартує значно швидше.
 // Акційні ціни Mobil Svit: точна назва серії перед моделлю телефону.
-const CASE_PROMOS = new Map([
-  ['чехол silk full protective (aa) no logo', [399, 199]],
-  ['чехол silk full camera protective (aa) no logo', [399, 199]],
-  ['чехол ummi camshield serge ring', [499, 299]],
-  ['кожаный чехол-книжка getman gallant (pu)', [499, 309]],
-  ['чехол tpu getman liquid silk full camera', [339, 169]],
-  ['чехол silicone cover ummi lakshmi full camera (aa)', [379, 229]],
-  ['кожаный чехол-книжка classy', [399, 159]],
-  ['tpu чехол epic transparent 1,5mm full camera', [229, 149]],
-  ['tpu чехол getman ease logo усиленные углы full camera', [249, 179]],
-  ['tpu чехол epic transparent 1,5mm', [229, 149]],
-]);
-function casePromo(name) {
-  const series = String(name || '').normalize('NFKC').toLowerCase().trim()
-    .replace(/\s+/g, ' ').split(/ (?:для|for) /)[0]
-    .replace(/^шкіряний чохол-книжка /, 'кожаный чехол-книжка ')
-    .replace(/^чохол /, 'чехол ');
-  return CASE_PROMOS.get(series);
-}
+import { defaultPrice } from './store-prices.js';
 const edits = await fetch(new URL('./store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
 for(const [i,b] of Object.entries(edits.banners || {})) if(POSTERS[i]) Object.assign(POSTERS[i],b);
+Object.assign(SHOP, edits.shop || {});
+for (const block of INFO) Object.assign(block, edits.info?.[block.id] || {});
+const productEdits = edits.products || {};
+const hiddenProduct = row => productEdits[row[0]]?.hidden === true;
 class Product {
   constructor(r, base) {
-    const name = r[1], brand = r[2];
-    const print = /itsprint/i.test(name || '') || /^itsprint$/i.test(brand || '');
+    const detail = productEdits[r[0]] || {};
+    const name = detail.name || r[1], brand = r[2];
     const id = String(r[0]);
     let sku = String(r[3] || '');
     if (sku.includes('<')) sku = sku.replace(/<.*$/s, '');
@@ -285,17 +271,16 @@ class Product {
     this.brand = brand;
     this.sku = sku;
     this.category = r[4];
-    this.price = print ? 249 : r[5];
-    this.oldPrice = print ? 399 : r[6];
-    const promo = !print && casePromo(name);
-    if (promo) [this.oldPrice, this.price] = promo;
+    Object.assign(this, defaultPrice(r));
     const override = edits.prices?.[id];
     if (override && Number.isFinite(override.price)) {
       this.price = override.price;
       this.oldPrice = override.oldPrice || 0;
     }
     this.img = r[7] && !/^https?:/.test(r[7]) ? base + r[7] : r[7];
-    this.available = r[8] === 1;
+    this.img = detail.image || this.img;
+    this.description = detail.description || "";
+    this.available = detail.available ?? (r[8] === 1);
     this.fs = r[9] || 0;
     this.ra = r[10] || 0;
     this.o = r[12];   // порядок у повному списку (для злиття основного набору й itsPrint)
@@ -314,7 +299,10 @@ async function loadDB() {
     const base = idx.imgBase || '';
     const chunks = await Promise.all(idx.parts.map((f) => getJSON('data/' + f)));
     const products = [];
-    for (const ch of chunks) for (let i = 0; i < ch.length; i++) products.push(new Product(ch[i], base));
+    for (const ch of chunks) for (let i = 0; i < ch.length; i++) if (!hiddenProduct(ch[i])) products.push(new Product(ch[i], base));
+    for (const row of Object.values(edits.custom || {})) {
+      if (!hiddenProduct(row)) products.push(new Product(row, base));
+    }
     return { categories: idx.categories, products, updated: idx.updated, base, printParts: idx.printParts || [], printSummary: idx.printSummary || null };
   } catch {
     // каталог не завантажився — нижче повернемо порожній стан
@@ -426,7 +414,7 @@ function loadPrint() {
     }
     if (chunks) {
       const add = [];
-      for (const ch of chunks) for (let n = 0; n < ch.length; n++) add.push(new Product(ch[n], DB.base));
+      for (const ch of chunks) for (let n = 0; n < ch.length; n++) if (!hiddenProduct(ch[n])) add.push(new Product(ch[n], DB.base));
       mergeProducts(add);
     }
     printDone = true;
@@ -1940,13 +1928,27 @@ function fillPosterImages() {
 const newMap = new Map();
 function renderNewShelf() {
   const seen = new Set(), picked = [];
-  const groups = makeGroups(freshPool().slice(0, 400), true);
+  const home = edits.home || {};
+  if (home.title) $('#newTitle').textContent = home.title;
+  if (home.text) {
+    let intro = $('#collectionIntro');
+    if (!intro) {
+      intro = document.createElement('p');
+      intro.id = 'collectionIntro';
+      $('#newGrid').before(intro);
+    }
+    intro.textContent = home.text;
+  }
+  const curated = home.ids?.length;
+  const groups = curated
+    ? makeGroups(home.ids.map(id => byId.get(id)).filter(Boolean), false)
+    : makeGroups(freshPool().slice(0, 400), true);
   for (const g of groups) {
     const d = design(g.v[0]);
-    if (seen.has(d)) continue;
+    if (!curated && seen.has(d)) continue;
     seen.add(d);
     picked.push(g);
-    if (picked.length >= 10) break;
+    if (!curated && picked.length >= 10) break;
   }
   newMap.clear();
   picked.forEach((g) => newMap.set(g.k, g));
@@ -2161,6 +2163,7 @@ function pdHTML(g) {
       <div class="pd-media">${p.img ? `<button type="button" class="ms-zoom" aria-label="Збільшити фото" aria-pressed="false"><img src="${esc(p.img)}" alt="${esc(p.u)}"><span>Збільшити фото ⊕</span></button>` : '<div class="ph" style="aspect-ratio:3/4">Фото відсутнє</div>'}</div>
       <div class="pd-info">
         <h2>${esc(p.u)}</h2>
+        ${p.description ? `<p style="white-space:pre-line">${esc(p.description)}</p>` : ''}
         <div class="pd-meta">
           <span>${esc(p.br)}${p.sku ? `${p.br ? ' · ' : ''}арт. ${esc(p.sku)}` : ''}</span>
           ${p.available ? '<span class="badge-stock">В наявності</span>' : '<span class="badge-out">Немає в наявності</span>'}
@@ -2332,7 +2335,7 @@ function drawCart() {
     whenFull(drawCart);
     return;
   }
-  cart = cart.filter((i) => byId.has(i.id));
+  cart = cart.filter((i) => byId.get(i.id)?.available);
   cart.forEach((i) => { if (i.g && cart.filter((x) => x.g === i.g).length < 2) { delete i.g; delete i.d; } });
   $('#lines').innerHTML = cart.length
     ? cart.map((i, n) => {
@@ -2407,7 +2410,7 @@ function renderSummary() {
 }
 function renderCheckout() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) { whenFull(renderCheckout); return; }
-  cart = cart.filter((i) => byId.has(i.id));
+  cart = cart.filter((i) => byId.get(i.id)?.available);
   if (cart.length) $('#coDone').hidden = true;
   syncCarrier();
   renderSummary();
@@ -3225,7 +3228,7 @@ save();
 route();
 function onPrintReady(late) {
   renderRecent();
-  if (late) fillPosterImages();
+  if (late) { fillPosterImages(); if (edits.home?.ids?.length) renderNewShelf(); }
   runFacetPass();
 }
 if (printDone) onPrintReady(false);

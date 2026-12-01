@@ -1,4 +1,4 @@
-import { POSTERS } from '../config.js';
+import { POSTERS, SHOP, INFO } from '../config.js';
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const api = 'https://api.github.com/repos/Illia666/mob.svit';
@@ -43,9 +43,12 @@ action('login','submit',async()=>{
   const file = await response.json();
   state = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content), c=>c.charCodeAt(0))));
   sha = file.sha;
+  await initSettings();
   loadPrice(); loadBanner();
   $('token').value = '';
   main.hidden = false;
+  $('status').textContent = 'Завантажую товари…';
+  await refreshList();
   $('status').textContent = 'Редактор відкрито.';
 });
 async function publish(change){
@@ -57,6 +60,7 @@ async function publish(change){
   if(!response.ok) throw Error('Запис не підтверджено. Перевір право на запис і відкрий редактор повторно.');
   sha = (await response.json()).content.sha;
   state = next;
+  renderPage();
   $('status').textContent = 'Збережено. Зміни з’являться після публікації GitHub Pages.';
 }
 action('prices','submit',async()=>{
@@ -72,4 +76,242 @@ action('reset','click',async()=>{
 });
 action('banners','submit',()=>publish(next=>{
   next.banners[$('slide').value]={title:$('heading').value.trim(),text:$('copy').value.trim(),image:$('pic').value.trim()};
+}));
+
+let index, catalog;
+let selected = null;
+function field(container, id, label, multiline=false){
+  const wrapper = document.createElement('label');
+  wrapper.textContent = label;
+  const input = document.createElement(multiline?'textarea':'input');
+  input.id = id;
+  wrapper.append(input);
+  container.append(wrapper);
+  return input;
+}
+const contactNames = {phone:'Телефон',email:'Електронна пошта',address:'Адреса',hours:'Години роботи',telegram:'Telegram (нік)',instagram:'Instagram (нік)',viber:'Viber (номер)'};
+async function json(url){
+  const response = await fetch(url);
+  if(!response.ok) throw Error('Не вдалося завантажити каталог. Спробуй ще раз.');
+  return response.json();
+}
+async function initSettings(){
+  index = await json('../data/index.json');
+  $('category').replaceChildren(...index.categories.map(c=>new Option(c.name,c.id)));
+  $('contacts').replaceChildren();
+  for(const [key,title] of Object.entries(contactNames)){
+    field($('contacts'),'contact-'+key,title).value = state.shop?.[key] ?? SHOP[key] ?? '';
+  }
+  $('terms').replaceChildren();
+  const block = state.info?.delivery || INFO.find(b=>b.id==='delivery');
+  field($('terms'),'deliverySummary','Доставка й оплата — коротко',true).value = block.summary;
+  for(const [i,[title,value]] of block.body.entries()){
+    field($('terms'),'delivery-'+i,title,true).value = value;
+  }
+  $('homeTitle').value = state.home?.title ?? 'Новинки';
+  $('homeText').value = state.home?.text || '';
+  $('featured').value = (state.home?.ids || []).join('\n');
+  $('goods').hidden = true;
+}
+async function getRows(){
+  if(!catalog){
+    const parts = [...index.parts,...(index.printParts || [])];
+    const rows = [];
+    for(let i=0;i<parts.length;i+=6){
+      const chunks = await Promise.all(parts.slice(i,i+6).map(f=>json('../data/'+f)));
+      for(const chunk of chunks) for(const row of chunk) rows.push(row);
+    }
+    catalog = rows;
+  }
+  return [...Object.values(state.custom || {}), ...catalog];
+}
+import { defaultPrice } from '../store-prices.js';
+function editProduct(row){
+  selected = row;
+  const id = row?.[0], detail = state.products?.[id] || {};
+  const prices = state.prices[id];
+  $('pname').value = detail.name || row?.[1] || '';
+  $('category').disabled = !!row;
+  if(row) $('category').value = row[4];
+  $('photo').value = detail.image || (row?.[7] ? new URL(row[7],index.imgBase || location.origin).href : '');
+  $('description').value = detail.description || '';
+  const base = row ? defaultPrice(row) : {};
+  $('pprice').value = prices?.price ?? base.price ?? '';
+  $('pold').value = prices?.oldPrice || (prices ? '' : base.oldPrice || '');
+  $('stock').value = detail.available == null ? '' : detail.available ? 'yes':'no';
+  $('hiddenProduct').checked = !!detail.hidden;
+  $('saveGoods').textContent = row ? 'Зберегти товар' : 'Додати товар';
+}
+const pageSize = 50;
+let matches = [], page = 0;
+function openEditor(row){
+  editProduct(row);
+  $('goodsHeading').textContent = row ? 'Редагувати товар' : 'Новий товар';
+  $('goods').hidden = false;
+  $('pname').focus();
+}
+const drafts = new Map();
+function updateSave(){
+  $('commitRows').disabled = !drafts.size;
+  $('commitRows').textContent = drafts.size ? 'Зберегти зміни ('+drafts.size+')' : 'Зберегти зміни в таблиці';
+}
+action('commitRows','click',async()=>{
+  const rows = new Map((await getRows()).filter(row=>drafts.has(String(row[0]))).map(row=>[String(row[0]),row]));
+  await publish(next=>{
+    for(const [id,change] of drafts){
+      if('price' in change || 'oldPrice' in change){
+        const base = next.prices[id] || defaultPrice(rows.get(id));
+        const price = Number(change.price ?? base.price), oldPrice = Number(change.oldPrice ?? base.oldPrice ?? 0);
+        if(!Number.isFinite(price) || price<=0 || !Number.isFinite(oldPrice) || oldPrice<0 || (oldPrice && oldPrice<=price)) throw Error('Перевір ціни товару '+id);
+        next.prices[id]={price,oldPrice};
+      }
+      if('visible' in change || 'available' in change){
+        next.products ??= {};
+        const detail = next.products[id] ??= {};
+        if('visible' in change) detail.hidden=!change.visible;
+        if('available' in change) detail.available=change.available;
+      }
+    }
+  });
+  drafts.clear();updateSave();renderPage();
+  if(selected) editProduct(selected);
+});
+function renderPage(){
+  const start = page * pageSize;
+  const rows = matches.slice(start,start + pageSize);
+  const categories = new Map(index.categories.map(c => [String(c.id),c.name]));
+  const lines = rows.map(row => {
+    const id = String(row[0]), detail = state.products?.[id] || {};
+    const prices = state.prices[id] || defaultPrice(row);
+    const tr = document.createElement('tr');
+    const source = detail.image || row[7];
+    const photo = tr.insertCell();
+    if(source){
+      const img = document.createElement('img');
+      img.alt = ''; img.loading = 'lazy';
+      try { img.src = new URL(source,index.imgBase || location.origin).href; photo.append(img); } catch {}
+    }
+    const name = document.createElement('button');
+    name.type = 'button'; name.textContent = detail.name || row[1];
+    name.onclick = ()=>openEditor(row);
+    tr.insertCell().append(name);
+    for(const value of [row[3] || id,categories.get(String(row[4])) || '—',row[2] || '—']) tr.insertCell().textContent = value;
+    const values = {price:String(prices.price),oldPrice:String(prices.oldPrice || ''),visible:!detail.hidden,available:detail.available ?? (row[8]===1)};
+    for(const [key,label] of Object.entries({price:'Ціна',oldPrice:'Стара ціна',visible:'На сайті',available:'У наявності'})){
+      const input = document.createElement('input');
+      const flag = typeof values[key] === 'boolean';
+      input.type = flag ? 'checkbox' : 'number';
+      input.setAttribute('aria-label',label+' · '+id);
+      const value = drafts.get(id)?.[key] ?? values[key];
+      if(flag) input.checked = value;
+      else {input.step='0.01';input.min=key==='price'?'0.01':'0';input.value=value;}
+      input.oninput = ()=>{
+        const change = drafts.get(id) || {};
+        const current = flag ? input.checked : input.value;
+        if(current===values[key]) delete change[key]; else change[key]=current;
+        if(Object.keys(change).length) drafts.set(id,change); else drafts.delete(id);
+        updateSave();
+      };
+      tr.insertCell().append(input);
+    }
+    return tr;
+  });
+  $('productList').replaceChildren(...lines);
+  $('found').textContent = rows.length ? (start+1)+'–'+(start+rows.length)+' із '+matches.length : 'Товарів не знайдено.';
+  $('previous').disabled = page === 0;
+  $('next').disabled = start + rows.length >= matches.length;
+}
+const ukrainian = new Intl.Collator('uk',{numeric:true,sensitivity:'base'});
+const chosenSections = new Set();
+let categoryNames = new Map();
+function listSections(){
+  const term = $('sectionQuery').value.trim().toLocaleLowerCase('uk');
+  const options = [...categoryNames].sort((a,b)=>ukrainian.compare(a[1],b[1]));
+  const labels = [];
+  for(const [id,name] of options){
+    if(!name.toLocaleLowerCase('uk').includes(term)) continue;
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = chosenSections.has(id);
+    checkbox.onchange = ()=>{
+      if(checkbox.checked) chosenSections.add(id); else chosenSections.delete(id);
+      applySections();
+    };
+    label.append(checkbox,' '+name);
+    labels.push(label);
+  }
+  $('sectionChoices').replaceChildren(...labels);
+  if(!labels.length) $('sectionChoices').textContent='Розділів не знайдено.';
+  $('allSections').checked = !chosenSections.size;
+}
+async function applySections(){
+  page = 0;
+  $('allSections').checked = !chosenSections.size;
+  $('sectionButton').textContent = 'Розділ'+(chosenSections.size?' ('+chosenSections.size+')':'')+' ▾';
+  const order = Number($('sectionOrder').value);
+  $('sectionHead').setAttribute('aria-sort',order>0?'ascending':order<0?'descending':'none');
+  await refreshList();
+}
+$('sectionMenu').addEventListener('toggle',e=>{
+  if(e.newState!=='open') return;
+  listSections();
+  const rect=$('sectionButton').getBoundingClientRect(), menu=$('sectionMenu');
+  menu.style.left=Math.max(0, Math.min(rect.left,innerWidth-menu.offsetWidth))+'px';
+  menu.style.top=Math.max(0, Math.min(rect.bottom,innerHeight-menu.offsetHeight))+'px';
+  $('sectionQuery').focus();
+});
+$('sectionQuery').oninput=listSections;
+$('allSections').onchange=()=>{chosenSections.clear();listSections();applySections();};
+$('sectionOrder').onchange=applySections;
+function filterAndSortSections(rows, names, selectedIds, direction){
+  const filtered = selectedIds.size ? rows.filter(row=>selectedIds.has(String(row[4]))) : rows;
+  if(!direction) return filtered;
+  return [...filtered].sort((a,b)=>direction*ukrainian.compare(names.get(String(a[4])) || '—',names.get(String(b[4])) || '—'));
+}
+async function refreshList(){
+  const term = $('query').value.trim().toLowerCase();
+  const q = term.match(/\/p\/([^/?#]+)/)?.[1] || term;
+  const rows = await getRows();
+  matches = q ? rows.filter(r=>[r[0],state.products?.[r[0]]?.name,r[1],r[3]].some(v=>String(v??'').toLowerCase().includes(q))) : rows;
+  categoryNames = new Map(index.categories.map(c=>[String(c.id),String(c.name)]));
+  matches = filterAndSortSections(matches,categoryNames,chosenSections,Number($('sectionOrder').value));
+  page = Math.min(page,Math.max(0,Math.ceil(matches.length/pageSize)-1));
+  renderPage();
+}
+action('catalogSearch','submit',async()=>{page=0; await refreshList();});
+$('previous').onclick=()=>{if(page>0){page--;renderPage();$('found').scrollIntoView();}};
+$('next').onclick=()=>{if((page+1)*pageSize<matches.length){page++;renderPage();$('found').scrollIntoView();}};
+$('newProduct').onclick=()=>openEditor(null);
+action('goods','submit',async()=>{
+  const name=$('pname').value.trim(), price=$('pprice').valueAsNumber, oldPrice=$('pold').valueAsNumber || 0;
+  if(!name || (oldPrice && oldPrice<=price)) throw Error('Перевір назву та акційну ціну.');
+  const id=String(selected?.[0] ?? ('ms-'+crypto.randomUUID()));
+  const row=selected || [id,name,'','', $('category').value,price,oldPrice,'',1,Math.floor(Date.now()/86400000),0];
+  const detail={name,image:$('photo').value.trim(),description:$('description').value.trim(),hidden:$('hiddenProduct').checked};
+  if($('stock').value) detail.available=$('stock').value==='yes';
+  const base=defaultPrice(row);
+  await publish(next=>{
+    next.products ??= {}; next.products[id]=detail;
+    if(!selected){ next.custom ??= {}; next.custom[id]=row; }
+    if(price!==base.price || oldPrice!==(base.oldPrice || 0) || next.prices[id]) next.prices[id]={price,oldPrice};
+  });
+  await refreshList();
+  editProduct(row);
+  $('status').textContent='Збережено товар · '+id;
+});
+action('home','submit',async()=>{
+  const ids=$('featured').value.split(/\s+/).filter(Boolean).map(s=>s.match(/\/p\/([^/?#]+)/)?.[1]||s);
+  if(ids.length){
+    const known=new Set((await getRows()).map(r=>String(r[0])));
+    const missing=ids.find(id=>!known.has(id)||state.products?.[id]?.hidden);
+    if(missing) throw Error('Товар відсутній або прихований: '+missing);
+  }
+  await publish(next=>{next.home={title:$('homeTitle').value.trim(),text:$('homeText').value.trim(),ids:[...new Set(ids)]};});
+});
+action('shop','submit',()=>publish(next=>{
+  next.shop=Object.fromEntries(Object.keys(contactNames).map(k=>[k,$('contact-'+k).value.trim()]));
+  const base=INFO.find(b=>b.id==='delivery');
+  next.info ??= {};
+  next.info.delivery={summary:$('deliverySummary').value.trim(),body:base.body.map(([label],i)=>[label,$('delivery-'+i).value.trim()])};
 }));
