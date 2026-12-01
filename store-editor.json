@@ -1,1 +1,9 @@
-{"prices":{},"banners":{}}
+{
+  "prices": {
+    "00000031145_1": {
+      "price": 49,
+      "oldPrice": 99
+    }
+  },
+  "banners": {}
+}
