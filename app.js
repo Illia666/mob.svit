@@ -2246,8 +2246,59 @@ const unitHTML = (i, p) => money(unitPrice(i)) + (i.d ? ` <s class="old">${money
 const thumb = (p) => (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span class="line-ph"></span>');
 const qtyHTML = (i, n) => `<span class="qty"><button type="button" data-n="${n}" data-d="-1" aria-label="Менше">−</button><span>${i.qty}</span><button type="button" data-n="${n}" data-d="1" aria-label="Більше">+</button></span>`;
 
+// Cart recommendations: only known compatible categories / connector types.
+function cartRecommendations() {
+  const selected = cart.map(i => byId.get(i.id)).filter(Boolean);
+  const ids = new Set(selected.map(p => p.id));
+  const groups = new Set(selected.map(p => p.k).filter(Boolean));
+  const out = [], rules = new Map();
+  for (const p of selected) {
+    const t = typeOf(p), comp = compatOf(p).split(/\s*\/\s*/)[0].trim();
+    if (comp && ['cases','glass','film'].includes(t)) {
+      const m = parseModel(comp), last = m.w[m.w.length-1];
+      if (last) for (const kind of (t === 'cases' ? ['glass','film'] : ['cases'])) {
+        rules.set(kind+'|'+comp, {label: kind === 'cases' ? 'Чохол для вашої моделі' : 'Захист екрана для вашої моделі', test: q => typeOf(q) === kind && q.s.includes(last) && matchesModel(q,m,true) && (kind === 'cases' || !BAD_PROTECT.test(q.name))});
+      }
+    }
+    if (/мережеві зп|портативні зп/i.test(catPath(p.category))) {
+      const ports = (p.name.match(/\([^)]*\)/g)||[]).join(' ');
+      for (const [port, prefix] of [[/\bUSB-A\b/i,'USB'],[/\bUSB-C\b/i,'Type-C']]) {
+        if (!port.test(ports)) continue;
+        for (const end of ['Type-C','Lightning']) {
+          const cat = prefix+' to '+end;
+          rules.set(cat,{label:'Кабель '+cat+' · перевірте роз’єм пристрою',test:q=>catById.get(q.category)?.name === cat});
+        }
+      }
+    }
+  }
+  for (const rule of rules.values()) {
+    let best = null;
+    for (const q of DB.products) {
+      if (!q.available || !(q.price > 0) || ids.has(q.id) || (q.k && groups.has(q.k)) || !rule.test(q)) continue;
+      if (!best || q.price < best.price) best = q;
+    }
+    if (best) { out.push({q:best,label:rule.label}); ids.add(best.id); if(best.k) groups.add(best.k); }
+    if (out.length === 4) break;
+  }
+  return out;
+}
+function drawCartRecommendations() {
+  const el = $('#cartRecommendations');
+  const items = cart.length ? cartRecommendations() : [];
+  el.hidden = !items.length;
+  el.innerHTML = items.length ? `<h3>Доповніть своє замовлення</h3><p>Корисні аксесуари до ваших покупок</p><div class="cart-rec-list">${items.map(({q,label})=>`<div class="cart-rec-item">${thumb(q)}<div class="cart-rec-info"><small>${esc(label)}</small><span>${esc(q.u)}</span><b>${money(q.price)}</b></div><button type="button" data-cart-rec="${esc(q.id)}" aria-label="Додати ${esc(q.u)} до кошика">+</button></div>`).join('')}</div>` : '';
+}
+$('#cartRecommendations').addEventListener('click', e => {
+  const b = e.target.closest('[data-cart-rec]');
+  if (!b) return;
+  const p = byId.get(b.dataset.cartRec);
+  if (!p?.available || !(p.price > 0) || cart.some(i=>i.id===p.id)) return;
+  addToCart(p.id); drawCart();
+});
+
 function drawCart() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) {
+    $('#cartRecommendations').hidden = true;
     $('#lines').innerHTML = '<p class="muted">Завантажуємо…</p>';
     whenFull(drawCart);
     return;
@@ -2263,6 +2314,7 @@ function drawCart() {
         <b class="price">${money(unitPrice(i) * i.qty)}</b></div>`;
     }).join('')
     : '<p class="muted">Кошик порожній</p>';
+  drawCartRecommendations();
   $('#cartFoot').hidden = !cart.length;
   $('#cartTotal').textContent = money(cartTotal());
   save();
