@@ -1,3 +1,4 @@
+import { readBanners } from './banner-list.js';
 import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
 import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
 
@@ -254,7 +255,7 @@ async function getJSON(url) {
 // Акційні ціни Mobil Svit: точна назва серії перед моделлю телефону.
 import { defaultPrice } from './store-prices.js';
 const edits = await fetch(new URL('./store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
-for(const [i,b] of Object.entries(edits.banners || {})) if(POSTERS[i]) Object.assign(POSTERS[i],b);
+POSTERS.splice(0, POSTERS.length, ...readBanners(POSTERS, edits));
 Object.assign(SHOP, edits.shop || {});
 for (const block of INFO) Object.assign(block, edits.info?.[block.id] || {});
 const productEdits = edits.products || {};
@@ -1843,7 +1844,7 @@ function posterHTML(p, i) {
     <div class="slide-copy">
       <h2>${esc(p.title).replace(/\n/g, '<br>')}</h2>
       <p>${esc(p.text)}</p>
-      <div class="cta-row">${(p.links && p.links.length
+      <div class="cta-row">${(!p.href && p.links && p.links.length
         ? p.links.map((l, j) => `<button type="button" class="cta" data-poster="${i}" data-link="${j}" ${i === 0 ? '' : 'tabindex="-1"'}>${esc(l.label)}</button>`)
         : [`<button type="button" class="cta" data-poster="${i}" ${i === 0 ? '' : 'tabindex="-1"'}>${esc(p.cta)}</button>`]).join('')}</div>
     </div>
@@ -1853,6 +1854,7 @@ function posterHTML(p, i) {
 
 function buildSlider() {
   const el = $('#slider');
+  if (!POSTERS.length) { el.hidden = true; el.style.display = 'none'; return; }
   el.innerHTML = `<div class="slides">${POSTERS.map(posterHTML).join('')}</div>
     <button type="button" class="s-arrow prev" aria-label="Попередній слайд"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
     <button type="button" class="s-arrow next" aria-label="Наступний слайд"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -1879,7 +1881,8 @@ function buildSlider() {
     else if (e.target.closest('.s-dots button')) { go(+e.target.closest('button').dataset.i); play(); }
     else if (e.target.closest('[data-poster]')) {
       const b = e.target.closest('[data-poster]'), P = POSTERS[+b.dataset.poster];
-      if (b.dataset.link !== undefined) openCatalog({ exactModel: P.links[+b.dataset.link].model });
+      if (P.href) location.assign(P.href);
+      else if (b.dataset.link !== undefined) openCatalog({ exactModel: P.links[+b.dataset.link].model });
       else openFilter({ ...P.filter });
     }
   });

@@ -1,3 +1,4 @@
+import { readBanners } from '../banner-list.js';
 import { POSTERS, SHOP, INFO } from '../config.js';
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
@@ -14,15 +15,24 @@ function loadPrice(){
   $('price').value = row?.price ?? '';
   $('old').value = row?.oldPrice || '';
 }
-function loadBanner(){
-  const i = $('slide').value;
-  const banner = {...POSTERS[i], ...state.banners[i]};
-  $('heading').value = banner.title;
-  $('copy').value = banner.text;
-  $('pic').value = banner.image || '';
+function reloadBanners(index = 0){
+  const banners = readBanners(POSTERS,state);
+  $('slide').replaceChildren(...banners.map((b,i)=>new Option(b.title,i)),new Option('＋ Новий банер','new'));
+  $('slide').value = banners[index] ? String(index) : 'new';
+  loadBanner();
 }
-POSTERS.forEach((p,i)=>$('slide').add(new Option(p.title,i)));
+function loadBanner(){
+  const banner = readBanners(POSTERS,state)[$('slide').value] || {};
+  $('heading').value = banner.title || '';
+  $('copy').value = banner.text || '';
+  $('pic').value = banner.image || '';
+  $('bannerLink').value = banner.href || '';
+  $('bannerButton').value = banner.cta || 'Переглянути каталог';
+  $('bannerButton').disabled = !!banner.links?.length && !banner.href;
+  $('deleteBanner').disabled = $('slide').value === 'new';
+}
 $('slide').onchange = loadBanner;
+$('newBanner').onclick = ()=>{ $('slide').value='new'; loadBanner(); $('heading').focus(); };
 $('item').oninput = loadPrice;
 function action(id,event,work){
   $(id).addEventListener(event,async e=>{
@@ -44,7 +54,7 @@ action('login','submit',async()=>{
   state = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(file.content), c=>c.charCodeAt(0))));
   sha = file.sha;
   await initSettings();
-  loadPrice(); loadBanner();
+  loadPrice(); reloadBanners();
   $('token').value = '';
   main.hidden = false;
   $('status').textContent = 'Завантажую товари…';
@@ -74,9 +84,25 @@ action('reset','click',async()=>{
   await publish(next=>{delete next.prices[id];});
   loadPrice();
 });
-action('banners','submit',()=>publish(next=>{
-  next.banners[$('slide').value]={title:$('heading').value.trim(),text:$('copy').value.trim(),image:$('pic').value.trim()};
-}));
+action('banners','submit',async()=>{
+  const list = readBanners(POSTERS,state);
+  const i = $('slide').value === 'new' ? list.length : Number($('slide').value);
+  const href = $('bannerLink').value.trim();
+  const banner = {...(list[i] || {theme:'plum', filter:{}, images:{}}),title:$('heading').value.trim(),text:$('copy').value.trim(),image:$('pic').value.trim(),cta:$('bannerButton').value.trim(),href};
+  if(!banner.title) throw Error('Введи заголовок банера.');
+  if(href && !/^https:\/\//i.test(href)) throw Error('Встав HTTPS-посилання.');
+  list[i] = banner;
+  await publish(next=>{next.bannerList=list;});
+  reloadBanners(i);
+});
+action('deleteBanner','click',async()=>{
+  const list = readBanners(POSTERS,state);
+  const i = Number($('slide').value);
+  if(!list[i] || !confirm('Видалити банер «'+list[i].title+'»?')) return;
+  list.splice(i,1);
+  await publish(next=>{next.bannerList=list;});
+  reloadBanners(Math.max(0,Math.min(i,list.length-1)));
+});
 
 let index, catalog;
 let selected = null;
