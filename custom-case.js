@@ -1,3 +1,5 @@
+import { xiaomiProfile, drawXiaomi } from './xiaomi-cameras.js';
+import { samsungProfile, drawSamsung } from './samsung-cameras.js';
 /* =====================================================================
    Mobil Svit — конструктор «Свій дизайн чохлів» (сторінка /custom)
 
@@ -135,31 +137,64 @@ const CAMS = {
     [[100, 104], [100, 180], [176, 142]].forEach(([x, y]) => LENS(c, x, y, 30));
   }
 };
-function cameraKind(label) {
-  const m = String(label || '').toLowerCase();
-  if (!m) return 'tri-square';
-  if (/iphone|apple/.test(m)) {
-    if (/\bair\b/.test(m)) return 'air-bar';
-    if (/\b(17|18) pro/.test(m)) return 'plateau';
-    if (/16e|iphone se|\bxr\b|iphone [678]\b(?! plus)/.test(m)) return 'single';
-    if (/pro/.test(m)) return 'tri-square';
-    if (/iphone (17|18)\b/.test(m)) return 'dual-horiz';
-    if (/iphone 16\b|iphone xs?\b|iphone x\b/.test(m)) return 'dual-vert';
-    return 'dual-diag';
-  }
-  if (/samsung|galaxy/.test(m)) {
-    if (/\bz (fold|flip)|fold|flip/.test(m)) return 'dual-vert';
-    if (/\bs(20|21|22)\b/.test(m)) return 'tri-vert';
-    if (/\ba0|\ba1\d?\b|\bm0|\bm1/.test(m)) return 'dual-vert';
-    return 'sep3';
-  }
-  if (/pixel|google/.test(m)) return /pixel [1-5]\b/.test(m) ? 'tri-square' : 'bar';
-  if (/motorola|moto\b/.test(m)) return 'dual-vert';
-  if (/redmi a|poco c|redmi \d+c\b/.test(m)) return 'dual-vert';
-  if (/xiaomi|redmi|poco/.test(m)) return 'tri-square';
-  if (/oppo|oneplus|honor|huawei|vivo/.test(m)) return 'circle';
-  if (/realme|infinix|tecno|zte|nokia|hmd/.test(m)) return 'dual-vert';
-  return 'tri-square';
+// Reference positions are measured on a back view, in the preview's 540 × 1080 coordinate system.
+CAMS.pova2 = c => {
+  BLOCK(c, 32, 26, 116, 270, 22);
+  [[85,66],[85,125],[85,184]].forEach(([x,y])=>LENS(c,x,y,20));
+  LENS(c,62,234,12);
+  c.fillStyle='#e7ddbb'; c.fillRect(105,216,13,35);
+};
+CAMS.dualSquare = c => {
+  BLOCK(c,31,31,148,150,36);
+  LENS(c,75,73,28); LENS(c,75,138,28);
+  LENS(c,140,103,12);
+};
+// Rear-view diagrams scaled to the existing 540 × 1080 preview.
+// Samsung user guides: SM-S921/S926/S928 pp. 5–7 and SM-A166 p. 5.
+const samsungLayouts = {
+  'galaxy a16': { x:74, centers:[90,189,289], radius:37, flash:[156,146,15] },
+  'galaxy s24': { x:70, centers:[81,177,274], radius:44, flash:[143,134,14] },
+  'galaxy s24+': { x:68, centers:[82,169,259], radius:40, flash:[137,132,13] },
+  'galaxy s24 ultra': { x:69, centers:[86,180,274], radius:43, flash:[157,135,14],
+    lens:[157,182,29], sensor:[157,85,26] }
+};
+function circle(c,x,y,r,color){
+  c.fillStyle=color;
+  c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill();
+}
+function samsungLens(c,x,y,r){
+  circle(c,x,y,r,'#797d85');
+  circle(c,x,y,r*0.90,'#292c32');
+  circle(c,x,y,r*0.68,'#0b0e15');
+  circle(c,x-r*.12,y-r*.12,r*.21,'#242b3a');
+}
+for(const [name,layout] of Object.entries(samsungLayouts)){
+  CAMS[name] = c => {
+    for(const y of layout.centers) samsungLens(c,layout.x,y,layout.radius);
+    if(layout.lens) samsungLens(c,...layout.lens);
+    if(layout.sensor) circle(c,...layout.sensor,'#17191d');
+    circle(c,...layout.flash,'#e8d9b6');
+  };
+}
+function modelKey(label){
+  return String(label || '').toLowerCase().replace(/^apple\s+/,'')
+    .replace(/\s*\(\d+(?:[.,]\d+)?\s*["″”]\)\s*$/,'').trim();
+}
+function cameraKind(label){
+  const key=modelKey(label);
+  const galaxy = key.replace(/^samsung +/,'').replace(/^galaxy s24 plus$/,'galaxy s24+')
+    .replace(/^galaxy a16(?: (?:4g|5g|lte|4g\s*\/\s*5g))?$/,'galaxy a16');
+  if(Object.hasOwn(samsungLayouts,galaxy)) return galaxy;
+  if (/^(?:tecno )?pova 2$/.test(key)) return 'pova2';
+  if (/^iphone (11|12)( mini)?$/.test(key)) return 'dualSquare';
+  if (/^iphone (13|14|15)( plus| mini)?$/.test(key)) return 'dual-diag';
+  if (/^iphone (11|12|13|14|15|16) pro( max)?$/.test(key)) return 'tri-square';
+  if (/^iphone (16( plus)?|17|x|xs( max)?)$/.test(key)) return 'dual-vert';
+  if (/^iphone (16e|xr|se \(2020\))$/.test(key)) return 'single';
+  if (/^iphone 17 pro( max)?$/.test(key)) return 'plateau';
+  if (/^iphone (17 )?air$/.test(key)) return 'air-bar';
+  if (/^(?:samsung )?galaxy s(23|24|25)( plus|\+)?$/.test(key)) return 'sep3';
+  return null;
 }
 
 /* ---------------- інтерфейс конструктора ---------------- */
@@ -195,7 +230,12 @@ export function initCustomCase(ctx) {
       c.imageSmoothingQuality = 'high';
       c.drawImage(S.img, W / 2 - w / 2 + S.ox, H / 2 - h / 2 + S.oy, w, h);
     }
-    if (overlay) (CAMS[cameraKind(S.model)] || CAMS['tri-square'])(c);   // виріз під камеру (не друкується)
+    const profile = overlay && samsungProfile(S.model);
+    if (profile) drawSamsung(c,profile,{block:BLOCK,lens:samsungLens,circle});
+    const xiaomi = overlay && xiaomiProfile(S.model);
+    if (xiaomi) drawXiaomi(c, xiaomi, BLOCK);
+    const camera = overlay && !xiaomi && !profile && CAMS[cameraKind(S.model)];
+    if (camera) camera(c);
     c.restore();
   }
   const draw = () => paint(g, 1, true);
@@ -220,7 +260,38 @@ export function initCustomCase(ctx) {
 
   /* --- стан інтерфейсу --- */
   const price = () => matOf(S.mat).price;
+  const cameraNote = $('#cuStage').querySelector('.cu-hint:not([id])');
+  const casePhoto = document.createElement('img');
+  casePhoto.width = 150;
+  casePhoto.hidden = true;
+  casePhoto.alt = 'Фото чохла для вибраної моделі';
+  cameraNote.after(casePhoto);
+  casePhoto.onerror = ()=>{casePhoto.hidden=true;};
+  let lastModel;
+  function updateCameraNote(){
+    if(lastModel===S.model) return;
+    lastModel=S.model;
+    casePhoto.hidden=true;
+    casePhoto.removeAttribute('src');
+    const xiaomi = xiaomiProfile(S.model);
+    cameraNote.textContent = xiaomi === 'pending' ? 'Форму вирізу для цієї моделі ще не підтверджено.' :
+      xiaomi ? 'Орієнтовна зона камер. Форма вирізу залежить від чохла.' : !S.model ? 'Оберіть модель для попереднього перегляду.' :
+      (samsungProfile(S.model) || cameraKind(S.model)) ? 'Схема камер моделі. Розміри вирізу орієнтовні.' : 'Для цієї моделі контур камер ще не розмічено.';
+    if(!S.model) return;
+    const key=modelKey(S.model);
+    for(const p of byId.values()){
+      if(!p.img || !/(чохол|чехол|case)/i.test(p.name || '')) continue;
+      const target=(p.name || '').split(/\s(?:для|for)\s/i)[1];
+      if(!target) continue;
+      const candidate=modelKey(target.replace(/\s*\((?:black|clear|transparent|white|прозрачный|чорний|черный)\)\s*$/i,''));
+      if(candidate!==key && !(xiaomi && key.replace(/^xiaomi +/,'') === candidate.replace(/^xiaomi +/,''))) continue;
+      casePhoto.src=p.img;
+      casePhoto.hidden=false;
+      break;
+    }
+  }
   function sync() {
+    updateCameraNote();
     draw();
     $('#cuEmpty').hidden = !!S.img;
     $('#cuZoomBox').hidden = !S.img;
@@ -341,7 +412,12 @@ export function initCustomCase(ctx) {
     $('.cu-model').hidden = true;
     sync();
   }
-  inp.addEventListener('input', () => { hits = finderSearch(inp.value); sel = -1; drawList(); });
+  inp.addEventListener('input', () => { hits = finderSearch(inp.value);
+    const query = modelKey(inp.value);
+    if (/^(?:tecno )?pova 2$/.test(query) && !hits.some(m=>cameraKind(m.label)==='pova2')) {
+      hits = [{ label:'Tecno Pova 2', name:'Pova 2', brand:'Tecno' }, ...hits];
+    }
+    sel = -1; drawList(); });
   inp.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!hits.length) return;
