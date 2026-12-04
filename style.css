@@ -5022,3 +5022,18 @@ dialog[open] {
 .cart-rec-list{display:grid;gap:8px}.cart-rec-item{display:grid;grid-template-columns:58px minmax(0,1fr) 44px;align-items:center;gap:10px;padding:9px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff0d;}
 .cart-rec-item img,.cart-rec-item .line-ph{width:58px;height:64px;object-fit:contain;background:#fff;border-radius:8px;}.cart-rec-info{display:grid;gap:4px;overflow-wrap:anywhere;line-height:1.35}.cart-rec-info small{color:#e5c8f5;font-size:11px}.cart-rec-info span{color:#fff;font-size:13px}.cart-rec-info b{color:#ffad65;font-size:16px}.cart-rec-item button{width:44px;height:44px;border:1px solid #ffad5577;border-radius:12px;background:linear-gradient(110deg,#b72d88,#ff7900);color:white;font-size:25px;cursor:pointer;box-shadow:0 3px 12px #ff790033}.cart-rec-item button:hover{filter:brightness(1.15)}.cart-rec-item button:focus-visible{outline:2px solid white;outline-offset:2px}
 @media(max-width:480px){#cartRecommendations{padding:10px}.cart-rec-item{grid-template-columns:46px minmax(0,1fr) 44px;gap:7px;padding:7px}.cart-rec-item img,.cart-rec-item .line-ph{width:46px;height:56px}}
+
+/* ===== Новий рік: акція 1+1=3 ===== */
+.theme-newyear{background:radial-gradient(120% 90% at 85% 40%,#c1272d 0%,#7a1220 42%,#2c0a14 100%)}
+.theme-frost{background:radial-gradient(120% 90% at 85% 40%,#1f8a70 0%,#0d4a45 45%,#07221f 100%)}
+.slide.theme-newyear::before,.slide.theme-frost::before{opacity:.9;background-image:radial-gradient(circle,#fff 0 2px,transparent 3px),radial-gradient(circle,#ffffffcc 0 1.5px,transparent 2.5px),radial-gradient(circle,#ffffff99 0 1px,transparent 2px);background-size:90px 90px,140px 140px,60px 60px;background-position:0 0,35px 50px,12px 22px;animation:ms-snow 14s linear infinite}
+@keyframes ms-snow{to{background-position:0 90px,35px 190px,12px 82px}}
+@media(prefers-reduced-motion:reduce){.slide.theme-newyear::before,.slide.theme-frost::before{animation:none}}
+#home .slide.theme-newyear::after,#home .slide.theme-frost::after{border-color:#ffd54a;box-shadow:0 0 24px #ffd54a,inset 0 0 18px #ffffff55}
+.slide-mark{position:absolute;z-index:3;left:clamp(24px,5vw,64px);bottom:clamp(14px,3vw,34px);font:900 clamp(30px,5vw,68px)/1 var(--head-1);letter-spacing:-.03em;color:#ffd54a;text-shadow:0 4px 0 #0004,0 0 28px #ffb30088;transform:rotate(-4deg);pointer-events:none}
+@media(max-width:700px){.slide-mark{left:auto;right:16px;bottom:14px;font-size:32px}}
+.b.promo{background:linear-gradient(135deg,#1fa65a,#0e7a3d);color:#fff}
+.promo-note{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#fff3d6;border:1px dashed #e0a100;color:#6b4a00;font-size:13px;font-weight:700;line-height:1.35}
+.promo-note.ok{background:#e3f7e8;border-color:#1fa65a;color:#0e5a2c}
+.promo-pd{display:flex;flex-direction:column;gap:3px;margin-top:14px;padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#1fa65a33,#c1272d33);border:1px solid #ffffff30;color:#fff;font-size:13px}
+.promo-pd b{color:#ffd54a;font-size:14px}

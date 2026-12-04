@@ -1,5 +1,5 @@
 import { readBanners } from './banner-list.js';
-import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
+import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, PROMO_3FOR2, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
 import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
 
 /* ====================================================================
@@ -1024,10 +1024,13 @@ function swatchesHTML(g, max = 5) {
   return html + (n > max ? `<button type="button" class="sw-more" aria-label="Усі варіанти">+${n - max}</button>` : '');
 }
 
+// Акція 1+1=3: чохол до maxPrice грн, не індивідуальний дизайн
+const promoOk = (p) => !!p && PROMO_3FOR2.enabled && !p.custom && p.available && p.price > 0 && p.price <= PROMO_3FOR2.maxPrice && typeOf(p) === 'cases';
 function badgesHTML(p) {
   const disc = p.oldPrice && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
   let html = '';
   if (disc) html += `<span class="b sale">−${disc}%</span>`;
+  if (promoOk(p)) html += `<span class="b promo">${esc(PROMO_3FOR2.badge)}</span>`;
   if (isNewP(p)) html += '<span class="b new">Новинка</span>';
   // «Хіт» — помітна знижка або топ-ціна в популярних категоріях
   if (disc >= 15 || (p.available && p.price > 0 && p.price <= 199 && /чохол|чехол|скло|кабел/i.test(p.name || ''))) {
@@ -1848,6 +1851,7 @@ function posterHTML(p, i) {
         ? p.links.map((l, j) => `<button type="button" class="cta" data-poster="${i}" data-link="${j}" ${i === 0 ? '' : 'tabindex="-1"'}>${esc(l.label)}</button>`)
         : [`<button type="button" class="cta" data-poster="${i}" ${i === 0 ? '' : 'tabindex="-1"'}>${esc(p.cta)}</button>`]).join('')}</div>
     </div>
+    ${p.mark ? `<div class="slide-mark" aria-hidden="true">${esc(p.mark)}</div>` : ''}
     <div class="slide-art" aria-hidden="true">${imgs.map((src, k) => `<figure style="--k:${k}"><img src="${esc(src)}" alt="" decoding="async"></figure>`).join('')}</div>
   </div>`;
 }
@@ -2176,6 +2180,7 @@ function pdHTML(g) {
         <p class="price big">${priceHTML(p)}</p>
         ${chips}
         <button class="buy" id="add" type="button" ${p.available ? '' : 'disabled'}>${p.available ? 'У кошик' : 'Немає в наявності'}</button>
+        ${promoOk(p) ? `<div class="promo-pd"><b>🎄 Акція ${esc(PROMO_3FOR2.badge)}</b><span>Додайте в кошик 3 чохли до ${PROMO_3FOR2.maxPrice} грн — найдешевший коштуватиме ${money(PROMO_3FOR2.freePrice)}</span></div>` : ''}
         ${bundleHTML(p)}
         ${pdQuick ? '' : alsoHTML(p)}
         <dl>${specRows(p, g).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -2276,8 +2281,28 @@ $('#pd').addEventListener('click', (e) => {
    Кошик
    ==================================================================== */
 const unitPrice = (i) => { const p = byId.get(i.id); return !p ? 0 : i.d ? disc(p.price) : p.price; };
-const cartTotal = () => cart.reduce((a, i) => a + unitPrice(i) * i.qty, 0);
-const unitHTML = (i, p) => money(unitPrice(i)) + (i.d ? ` <s class="old">${money(p.price)}</s> <em class="bd">комплект −${i.d}%</em>` : '');
+// Акція 1+1=3: з кожних 3 чохлів (до maxPrice грн) найдешевший — за freePrice.
+// Комплекти «чохол + скло/плівка» (уже зі знижкою) в акції не беруть участі.
+const promoEligible = (i) => { const p = byId.get(i.id); return !i.d && promoOk(p); };
+function promoFree() {
+  const units = [];
+  cart.forEach((i) => { if (promoEligible(i)) { const pr = byId.get(i.id).price; for (let q = 0; q < i.qty; q++) units.push({ i, pr }); } });
+  units.sort((x, y) => y.pr - x.pr);
+  const free = new Map();
+  for (let j = 2; j < units.length; j += 3) free.set(units[j].i, (free.get(units[j].i) || 0) + 1);
+  return free;
+}
+const lineSum = (i, free) => unitPrice(i) * i.qty - (free.get(i) || 0) * (unitPrice(i) - PROMO_3FOR2.freePrice);
+const cartTotal = () => { const f = promoFree(); return cart.reduce((a, i) => a + lineSum(i, f), 0); };
+function promoNote() {
+  let n = 0;
+  cart.forEach((i) => { if (promoEligible(i)) n += i.qty; });
+  if (!n) return '';
+  const left = (3 - n % 3) % 3;
+  if (left) return `<div class="promo-note">🎄 Акція ${esc(PROMO_3FOR2.badge)}: додайте ще ${left} ${left === 1 ? 'чохол' : 'чохли'} до ${PROMO_3FOR2.maxPrice} грн — найдешевший коштуватиме ${money(PROMO_3FOR2.freePrice)}</div>`;
+  return `<div class="promo-note ok">🎉 Акція ${esc(PROMO_3FOR2.badge)} застосована — найдешевший чохол за ${money(PROMO_3FOR2.freePrice)}</div>`;
+}
+const unitHTML = (i, p, fr = 0) => money(unitPrice(i)) + (i.d ? ` <s class="old">${money(p.price)}</s> <em class="bd">комплект −${i.d}%</em>` : '') + (fr ? ` <em class="bd">${esc(PROMO_3FOR2.badge)}: ${fr} шт. по ${money(PROMO_3FOR2.freePrice)}</em>` : '');
 const thumb = (p) => (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span class="line-ph"></span>');
 const qtyHTML = (i, n) => `<span class="qty"><button type="button" data-n="${n}" data-d="-1" aria-label="Менше">−</button><span>${i.qty}</span><button type="button" data-n="${n}" data-d="1" aria-label="Більше">+</button></span>`;
 
@@ -2340,13 +2365,14 @@ function drawCart() {
   }
   cart = cart.filter((i) => byId.get(i.id)?.available);
   cart.forEach((i) => { if (i.g && cart.filter((x) => x.g === i.g).length < 2) { delete i.g; delete i.d; } });
+  const free = promoFree();
   $('#lines').innerHTML = cart.length
-    ? cart.map((i, n) => {
+    ? promoNote() + cart.map((i, n) => {
       const p = byId.get(i.id);
       return `<div class="line">${thumb(p)}
-        <span class="line-name">${esc(p.u)}<small>${unitHTML(i, p)}</small></span>
+        <span class="line-name">${esc(p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small></span>
         ${qtyHTML(i, n)}
-        <b class="price">${money(unitPrice(i) * i.qty)}</b></div>`;
+        <b class="price">${money(lineSum(i, free))}</b></div>`;
     }).join('')
     : '<p class="muted">Кошик порожній</p>';
   drawCartRecommendations();
@@ -2399,11 +2425,12 @@ $('#coShop').addEventListener('click', () => { clearFilters(); });
    ==================================================================== */
 function renderSummary() {
   const empty = !cart.length;
-  $('#sumLines').innerHTML = cart.map((i, n) => {
+  const free = promoFree();
+  $('#sumLines').innerHTML = promoNote() + cart.map((i, n) => {
     const p = byId.get(i.id);
     return `<div class="sum-line">${thumb(p)}
       <div class="sum-name"><span>${esc(p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>
-      <div class="sum-meta"><div>${qtyHTML(i, n)}<small>${unitHTML(i, p)} × ${i.qty}</small></div><b>${money(unitPrice(i) * i.qty)}</b></div></div>`;
+      <div class="sum-meta"><div>${qtyHTML(i, n)}<small>${unitHTML(i, p, free.get(i) || 0)} × ${i.qty}</small></div><b>${money(lineSum(i, free))}</b></div></div>`;
   }).join('');
   $('#sumTotal').textContent = money(cartTotal());
   const done = !$('#coDone').hidden;
@@ -2548,9 +2575,14 @@ $('#order').addEventListener('submit', async (e) => {
   if (first) { msg.textContent = checks.find(([el]) => el === first)[2]; msg.className = 'err'; first.focus(); return; }
   if (!cart.length) { msg.textContent = 'Кошик порожній'; msg.className = 'err'; return; }
 
-  const items = cart.map((i) => {
-    const p = byId.get(i.id);
-    return { id: i.id, name: p.u + (i.d ? ` (комплект −${i.d}%)` : ''), sku: p.sku, price: unitPrice(i), qty: i.qty, sum: unitPrice(i) * i.qty, design: p.custom ? i.id : undefined };
+  const promo = promoFree();
+  const items = cart.flatMap((i) => {
+    const p = byId.get(i.id), fr = promo.get(i) || 0, nm = p.u + (i.d ? ` (комплект −${i.d}%)` : '');
+    const row = (qty, price, name) => ({ id: i.id, name, sku: p.sku, price, qty, sum: price * qty, design: p.custom ? i.id : undefined });
+    const out = [];
+    if (i.qty - fr > 0) out.push(row(i.qty - fr, unitPrice(i), nm));
+    if (fr) out.push(row(fr, PROMO_3FOR2.freePrice, `${nm} (акція ${PROMO_3FOR2.badge})`));
+    return out;
   });
   const customIds = cart.filter((i) => byId.get(i.id)?.custom).map((i) => i.id);
   let designs = [];
