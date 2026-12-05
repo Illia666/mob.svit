@@ -22,7 +22,7 @@ export const POSTERS = [
     title: 'Новий рік з Mobil Svit:\nдва чохли — третій за 1 грн',
     text: 'Додайте в кошик 3 чохли — найдешевший коштуватиме лише 1 грн. Діє на чохли до 400 грн',
     cta: 'Обрати чохли',
-    filter: { title: 'Акція 1+1=3', scope: 'cases' },
+    filter: { title: 'Акція 1+1=3', scope: 'cases', promo: true },
     images: { scope: 'cases' }
   },
   {
@@ -31,7 +31,7 @@ export const POSTERS = [
     title: 'Подарунок під ялинку —\nтретій чохол за 1 грн',
     text: 'Обирайте чохли для себе, друзів і рідних: купуєте 2 — третій майже безкоштовно',
     cta: 'Скласти свій комплект',
-    filter: { title: 'Акція 1+1=3', scope: 'cases' },
+    filter: { title: 'Акція 1+1=3', scope: 'cases', promo: true },
     images: { scope: 'cases', q: 'iphone' }
   },
   {

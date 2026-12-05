@@ -74,7 +74,7 @@ const st = {
   title: '',          // заголовок сторінки для f
   special: '',        // '' | 'new' | 'arrivals'
   exactModel: '', type: '', typeCounts: null, typeAll: 0,
-  fBrand: '', fColor: '', fForm: '', fConn: '', fLen: '', fPower: '', fCap: '', fFeat: '',
+  fBrand: '', fColor: '', fForm: '', fConn: '', fLen: '', fPower: '', fCap: '', fFeat: '', pBrand: '', pModel: '',
   facets: null,   // опції фільтрів за поточним набором товарів
   activeBrand: null, menuSort: 'default', menuFilter: ''
 };
@@ -956,9 +956,14 @@ function list() {
   const ids = st.cat ? new Set(branch(st.cat)) : null;
   const fp = st.f ? makePred(st.f) : null;
   let r = DB.products.filter((p) => (!st.stock || p.available) && (!ids || ids.has(p.category)) && (!fp || fp(p)));
+  // Сторінка акції 1+1=3: лише чохли, що беруть участь в акції (до maxPrice грн, в наявності)
+  if (st.f && st.f.promo) r = r.filter(promoOk);
 
   st.facets = null;
   st.typeCounts = null;
+  // Фільтр за телефоном (бренд / модель) з панелі фільтрів
+  if (st.pModel) r = modelProducts(r, st.pModel);
+  else if (st.pBrand) { const bs = brandProducts(st.pBrand); r = r.filter((p) => bs.has(p)); }
   if (st.exactModel) {
     r = modelProducts(r, st.exactModel);
     st.typeCounts = countTypes(r);
@@ -1208,7 +1213,44 @@ function renderChips() {
     kinds.map(([k, l]) => `<button type="button" class="chip${st.type === k ? ' active' : ''}" data-type="${k}">${l} <b>${c[k]}</b></button>`).join('');
 }
 
+/* ---- Фільтр за брендом / моделлю телефону ---- */
+const PHONE_BRAND_FIRST = ['Apple', 'Samsung', 'Xiaomi', 'Motorola', 'Google'];
+let brandCache = { key: '', map: new Map() };
+function brandProducts(brand) {
+  const key = String(DB.products.length);
+  if (brandCache.key !== key) brandCache = { key, map: new Map() };
+  let s = brandCache.map.get(brand);
+  if (!s) {
+    s = new Set();
+    for (const g of (window.MODELS_MENU || {})[brand] || []) for (const name of g.models || []) modelProducts(DB.products, name).forEach((p) => s.add(p));
+    brandCache.map.set(brand, s);
+  }
+  return s;
+}
+function renderPhoneFilter() {
+  const MN = window.MODELS_MENU || {};
+  const show = !!(st.f || st.q || st.special || st.cat || st.type) && !st.exactModel && st.special !== 'favorites';
+  ['#pBrandField', '#pModelField', '#pFindField'].forEach((id) => { const el = $(id); if (el) el.hidden = !show; });
+  const sb = $('#pBrand'), sm = $('#pModel');
+  if (!sb || !sm) return;
+  const brands = Object.keys(MN).filter((b) => (MN[b] || []).some((g) => (g.models || []).length))
+    .sort((x, y) => {
+      const ix = PHONE_BRAND_FIRST.indexOf(x), iy = PHONE_BRAND_FIRST.indexOf(y);
+      return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy) || x.localeCompare(y, 'uk');
+    });
+  sb.innerHTML = '<option value="">Усі бренди</option>' + brands.map((b) => `<option value="${esc(b)}"${b === st.pBrand ? ' selected' : ''}>${esc(b)}</option>`).join('');
+  if (!st.pBrand || !MN[st.pBrand]) {
+    sm.innerHTML = '<option value="">Спочатку оберіть бренд</option>';
+    sm.disabled = true;
+    return;
+  }
+  sm.disabled = false;
+  sm.innerHTML = '<option value="">Усі моделі</option>' + MN[st.pBrand].filter((g) => (g.models || []).length).map((g) =>
+    `<optgroup label="${esc(g.title || '')}">${g.models.map((m) => `<option value="${esc(m)}"${m === st.pModel ? ' selected' : ''}>${esc(m)}</option>`).join('')}</optgroup>`).join('');
+}
+
 function renderFacets() {
+  renderPhoneFilter();
   // Показуємо фасети в каталозі, коли є зріз товарів (модель / тип / меню / пошук)
   const show = !!st.facets && !!(st.exactModel || st.type || st.f || st.q || st.special || st.cat);
   $('#catField').hidden = true;
@@ -1273,7 +1315,7 @@ const here = () => {
 };
 if (location.hash.startsWith('#/')) history.replaceState(null, '', urlFor(location.hash.slice(1)));
 // Persist catalog selection in the URL, including menu regex filters.
-const catalogKeys = ['q','cat','title','special','exactModel','type','sort','fBrand','fColor','fForm','fConn','fLen','fPower','fCap','fFeat'];
+const catalogKeys = ['q','cat','title','special','exactModel','type','sort','pBrand','pModel','fBrand','fColor','fForm','fConn','fLen','fPower','fCap','fFeat'];
 // Stable readable routes, resolved against the original model names.
 const modelSlugify = (value) => String(value).normalize('NFKC').toLowerCase()
   .replace(/\(\s*\d+[.,]\d+(?:\s*\/\s*\d+[.,]\d+)?\s*["”'′″]*\s*\)/g, '')
@@ -1307,8 +1349,8 @@ function catalogRoute() {
   if (!st.stock) params.set('stock','0');
   if (st.page > 1) params.set('page', String(st.page));
   if (st.f) {
-    const {cats, scope, brand, re} = st.f;
-    params.set('filter', JSON.stringify({cats, scope, brand, re: re ? [].concat(re).map(r => [r.source,r.flags]) : undefined}));
+    const {cats, scope, brand, promo, re} = st.f;
+    params.set('filter', JSON.stringify({cats, scope, brand, promo, re: re ? [].concat(re).map(r => [r.source,r.flags]) : undefined}));
   }
   let path = '/catalog';
   if (st.special === 'favorites') { path = '/favorites'; params.delete('special'); }
@@ -1329,7 +1371,7 @@ function restoreCatalog() {
   st.page = Math.max(1, Math.min(10000, parseInt(params.get('page'),10) || 1));
   try {
     const f = JSON.parse(params.get('filter') || 'null');
-    if (f && typeof f === 'object') st.f = {cats: Array.isArray(f.cats) ? f.cats.filter(x => typeof x === 'string') : undefined, scope: typeof f.scope === 'string' ? f.scope : undefined, brand: typeof f.brand === 'string' ? f.brand : undefined, re: Array.isArray(f.re) ? f.re.map(r => new RegExp(r[0],r[1])) : undefined};
+    if (f && typeof f === 'object') st.f = {cats: Array.isArray(f.cats) ? f.cats.filter(x => typeof x === 'string') : undefined, scope: typeof f.scope === 'string' ? f.scope : undefined, brand: typeof f.brand === 'string' ? f.brand : undefined, promo: f.promo === true ? true : undefined, re: Array.isArray(f.re) ? f.re.map(r => new RegExp(r[0],r[1])) : undefined};
   } catch (_) { st.f = null; }
   if (here() === '/power-bank') { st.f = { re: /power.?bank|повербанк|павербанк/i }; st.title ||= 'Power Bank'; }
   $('#q').value = st.q; $('#clearSearch').hidden = !st.q;
@@ -1409,7 +1451,7 @@ document.addEventListener('click', (e) => {
 function clearFilters() {
   st.q = ''; st.cat = ''; st.f = null; st.title = ''; st.special = '';
   st.exactModel = ''; st.type = ''; st.sort = '';
-  FACET_RESET();
+  FACET_RESET(); st.pBrand = ''; st.pModel = '';
   $('#q').value = '';
   $('#cat').value = '';
   $('#sort').value = '';
@@ -1808,7 +1850,7 @@ const filtPanel = $('#filtPanel');
 const filtBadge = $('#filtBadge');
 const filtClear = $('#filtClear');
 function activeFacetCount() {
-  return ['fBrand', 'fColor', 'fForm', 'fConn', 'fLen', 'fPower', 'fCap', 'fFeat']
+  return ['pBrand', 'pModel', 'fBrand', 'fColor', 'fForm', 'fConn', 'fLen', 'fPower', 'fCap', 'fFeat']
     .filter((k) => st[k]).length;
 }
 function updateFiltChrome() {
@@ -1828,7 +1870,7 @@ if (filtToggle && filtPanel) {
 }
 if (filtClear) {
   filtClear.addEventListener('click', () => {
-    FACET_RESET();
+    FACET_RESET(); st.pBrand = ''; st.pModel = '';
     refresh();
   });
 }
@@ -3167,6 +3209,48 @@ if (fq && fList) {
   });
   fq.addEventListener('blur', () => { fList.hidden = true; fq.setAttribute('aria-expanded', 'false'); });
 }
+
+/* Фільтр каталогу: бренд телефону → модель + пошук моделі */
+(function initPhoneFilter() {
+  const sb = $('#pBrand'), sm = $('#pModel'), inp = $('#pFind'), list = $('#pFindList');
+  if (!sb || !sm || !inp || !list) return;
+  sb.addEventListener('change', (e) => { st.pBrand = e.target.value; st.pModel = ''; refresh(); });
+  sm.addEventListener('change', (e) => { st.pModel = e.target.value; refresh(); });
+  let hits = [], sel = -1;
+  const draw = () => {
+    list.hidden = !hits.length && !inp.value.trim();
+    inp.setAttribute('aria-expanded', String(!list.hidden));
+    list.innerHTML = hits.length
+      ? hits.map((m, i) => `<li role="option" data-i="${i}"${i === sel ? ' class="on" aria-selected="true"' : ''}>${esc(m.label)}</li>`).join('')
+      : (inp.value.trim() ? '<li class="none">Такої моделі не знайдено</li>' : '');
+  };
+  const pick = (m) => {
+    if (!m) return;
+    st.pBrand = m.brand; st.pModel = m.name;
+    inp.value = ''; hits = []; sel = -1; draw();
+    refresh();
+  };
+  inp.addEventListener('input', () => { hits = finderSearch(inp.value); sel = -1; draw(); });
+  inp.addEventListener('focus', () => { if (inp.value.trim()) { hits = finderSearch(inp.value); draw(); } });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hits.length) return;
+      e.preventDefault();
+      sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      draw();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pick(hits[sel >= 0 ? sel : 0]);
+    } else if (e.key === 'Escape') { hits = []; inp.value = ''; draw(); }
+  });
+  list.addEventListener('mousedown', (e) => {
+    const li = e.target.closest('li[data-i]');
+    if (!li) return;
+    e.preventDefault();
+    pick(hits[+li.dataset.i]);
+  });
+  inp.addEventListener('blur', () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); });
+})();
 
 /* Каскадні селекти: бренд → серія → модель */
 (function initDeviceFinder() {

@@ -250,6 +250,16 @@
         <label class="field facet" id="fFeatField" hidden><span>Особливості</span>
           <select id="fFeat" aria-label="Особливості"></select>
         </label>
+        <label class="field facet" id="pBrandField" hidden><span>Бренд телефону</span>
+          <select id="pBrand" aria-label="Бренд телефону"></select>
+        </label>
+        <label class="field facet" id="pModelField" hidden><span>Модель телефону</span>
+          <select id="pModel" aria-label="Модель телефону"></select>
+        </label>
+        <div class="field facet pfind" id="pFindField" hidden><span>Пошук моделі</span>
+          <input id="pFind" type="search" placeholder="Напр. iPhone 16 Pro" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pFindList" aria-label="Пошук моделі телефону">
+          <ul id="pFindList" class="finder-list" role="listbox" hidden></ul>
+        </div>
         <button type="button" class="filt-clear" id="filtClear" hidden>Скинути фільтри</button>
       </div>
     </div>
