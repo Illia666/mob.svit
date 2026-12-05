@@ -298,18 +298,33 @@ async function loadDB() {
   try {
     const idx = await getJSON('data/index.json');
     const base = idx.imgBase || '';
-    const chunks = await Promise.all(idx.parts.map((f) => getJSON('data/' + f)));
+    const chunks = await Promise.all(idx.parts.map(f => getJSON('data/' + f)));
     const products = [];
-    for (const ch of chunks) for (let i = 0; i < ch.length; i++) if (!hiddenProduct(ch[i])) products.push(new Product(ch[i], base));
+
+    for (const ch of chunks) {
+      for (const row of ch) {
+        if (!hiddenProduct(row)) products.push(new Product(row, base));
+      }
+    }
+
     for (const row of Object.values(edits.custom || {})) {
       if (!hiddenProduct(row)) products.push(new Product(row, base));
     }
-    return { categories: idx.categories, products, updated: idx.updated, base, printParts: idx.printParts || [], printSummary: idx.printSummary || null };
+
+    return {
+      categories: idx.categories,
+      products: products.filter(p => Number.isFinite(p.price) && p.price > 0),
+      updated: idx.updated,
+      base,
+      printParts: idx.printParts || [],
+      printSummary: idx.printSummary || null,
+    };
   } catch {
-    // каталог не завантажився — нижче повернемо порожній стан
+    // Каталог не завантажився: показуємо порожній стан.
   }
   return { categories: [], products: [] };
 }
+
 
 /* ====================================================================
    Верстка-каркас, що не залежить від даних (щоб сторінка не була порожньою)
