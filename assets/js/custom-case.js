@@ -1,5 +1,5 @@
-import { xiaomiProfile, drawXiaomi } from './xiaomi-cameras.js';
-import { samsungProfile, drawSamsung } from './samsung-cameras.js';
+import { xiaomiProfile, drawXiaomi } from './catalog/xiaomi-cameras.js';
+import { samsungProfile, drawSamsung } from './catalog/samsung-cameras.js';
 /* =====================================================================
    Mobil Svit — конструктор «Свій дизайн чохлів» (сторінка /custom)
 

@@ -1,4 +1,4 @@
-import { readBanners } from './banner-list.js';
+import { readBanners } from './catalog/banner-list.js';
 import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, PROMO_3FOR2, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
 import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
 
@@ -253,8 +253,8 @@ async function getJSON(url) {
 // Один товар. Переклад (u) і рядок пошуку (s) рахуються лише при першому зверненні.
 // Клас замість Object.setPrototypeOf на 150 тис. обʼєктів — так сторінка стартує значно швидше.
 // Акційні ціни Mobil Svit: точна назва серії перед моделлю телефону.
-import { defaultPrice } from './store-prices.js';
-const edits = await fetch(new URL('./store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+import { defaultPrice } from './catalog/store-prices.js';
+const edits = await fetch(new URL('../../store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
 POSTERS.splice(0, POSTERS.length, ...readBanners(POSTERS, edits));
 Object.assign(SHOP, edits.shop || {});
 for (const block of INFO) Object.assign(block, edits.info?.[block.id] || {});

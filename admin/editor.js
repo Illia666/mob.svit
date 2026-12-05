@@ -1,5 +1,5 @@
-import { readBanners } from '../banner-list.js';
-import { POSTERS, SHOP, INFO } from '../config.js';
+import { readBanners } from '../assets/js/catalog/banner-list.js';
+import { POSTERS, SHOP, INFO } from '../assets/js/config.js';
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const api = 'https://api.github.com/repos/Illia666/mob.svit';
@@ -151,7 +151,7 @@ async function getRows(){
   }
   return [...Object.values(state.custom || {}), ...catalog];
 }
-import { defaultPrice } from '../store-prices.js';
+import { defaultPrice } from '../assets/js/catalog/store-prices.js';
 function editProduct(row){
   selected = row;
   const id = row?.[0], detail = state.products?.[id] || {};
