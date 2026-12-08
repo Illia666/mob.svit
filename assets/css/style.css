@@ -5046,3 +5046,6 @@ dialog[open] {
 .pfind .finder-list li{padding:9px 12px;font-size:14px}
 .filt-panel .field select:disabled{opacity:.55}
 @media(max-width:700px){.pfind input{width:100%;min-width:0}}
+
+.card:not(.sk) .sws.materials {height:auto;flex-wrap:wrap;overflow:visible;}
+.card .sws.materials .sw.txt {max-width:none;}

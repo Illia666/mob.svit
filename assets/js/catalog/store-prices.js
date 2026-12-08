@@ -1,3 +1,5 @@
+import { endorphoneVariant } from './endorphone.js';
+
 const CASE_PROMOS = new Map([
   ['чехол silk full protective (aa) no logo', [399, 199]],
   ['чехол silk full camera protective (aa) no logo', [399, 199]],
@@ -35,7 +37,9 @@ function productPromo(name) {
   return CASE_PROMOS.get(series) || GLASS_PROMOS.get(glassSeries);
 }
 export function defaultPrice(row) {
-  const [ , name, brand ] = row;
+  const [id, name, brand] = row;
+  const variant = endorphoneVariant(id, brand);
+  if (variant) return {price: variant.price, oldPrice: variant.oldPrice};
   const print = /itsprint/i.test(name || '') || /^itsprint$/i.test(brand || '');
   const promo = !print && productPromo(name);
   return {price: Number(promo ? promo[1] : print ? 249 : row[5]), oldPrice: Number(promo ? promo[0] : print ? 399 : row[6]) || 0};

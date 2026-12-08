@@ -253,7 +253,8 @@ async function getJSON(url) {
 // Один товар. Переклад (u) і рядок пошуку (s) рахуються лише при першому зверненні.
 // Клас замість Object.setPrototypeOf на 150 тис. обʼєктів — так сторінка стартує значно швидше.
 // Акційні ціни Mobil Svit: точна назва серії перед моделлю телефону.
-import { defaultPrice } from './catalog/store-prices.js';
+import { defaultPrice } from './catalog/store-prices.js?v=endorphone-cases';
+import { endorphoneName, endorphoneSupplementRows, endorphoneVariant } from './catalog/endorphone.js';
 const edits = await fetch(new URL('../../store-editor.json', import.meta.url), {cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
 POSTERS.splice(0, POSTERS.length, ...readBanners(POSTERS, edits));
 Object.assign(SHOP, edits.shop || {});
@@ -261,16 +262,21 @@ for (const block of INFO) Object.assign(block, edits.info?.[block.id] || {});
 const productEdits = edits.products || {};
 const hiddenProduct = row => productEdits[row[0]]?.hidden === true;
 class Product {
-  constructor(r, base) {
+  constructor(r, base, categories) {
     const detail = productEdits[r[0]] || {};
-    const name = detail.name || r[1], brand = r[2];
-    const id = String(r[0]);
+    const id = String(r[0]), brand = r[2];
+    const variant = endorphoneVariant(id, brand);
+    const category = variant && categories?.get(r[4]);
+    const model = category?.name?.replace(/\s+/g, ' ').trim();
+    const phoneBrand = category && categories.get(category.parentId)?.name?.replace('Huawei / Honor', 'Huawei');
+    const name = detail.name || (variant ? endorphoneName(r[1], model, phoneBrand) : r[1]);
     let sku = String(r[3] || '');
     if (sku.includes('<')) sku = sku.replace(/<.*$/s, '');
     this.id = id;
     this.name = name;
     this.brand = brand;
-    this.sku = sku;
+    this.sku = sku || (variant ? id : '');
+    this.material = variant?.label;
     this.category = r[4];
     Object.assign(this, defaultPrice(r));
     const override = edits.prices?.[id];
@@ -288,31 +294,51 @@ class Product {
     this.br = cleanBrand(brand, name);
     this.n = parseInt(id, 10) || 0;
     const u = id.indexOf('_');
-    this.k = u > 0 ? id.slice(0, u) : id;
+    this.k = variant?.group || (u > 0 ? id.slice(0, u) : id);
   }
   get u() { return (this._u ??= toUk(this.name)); }
-  get s() { return (this._s ??= `${this.name} ${this.u} ${this.br} ${this.sku}`.toLowerCase()); }
+  get orderName() { return this.material ? `${this.u} — ${this.material}` : this.u; }
+  get s() { return (this._s ??= `${this.name} ${this.u} ${this.br} ${this.sku} ${this.material || ''}`.toLowerCase()); }
 }
 
 async function loadDB() {
   try {
+    const supplementPromise = getJSON('assets/data/endorphone-huawei.json').catch(() => null);
     const idx = await getJSON('data/index.json');
     const base = idx.imgBase || '';
     const chunks = await Promise.all(idx.parts.map(f => getJSON('data/' + f)));
+    const supplement = await supplementPromise;
+    const categories = new Map(idx.categories.map(category => [category.id, category]));
     const products = [];
+    if (supplement) {
+      if (!categories.has('8888811')) {
+        categories.set('8888811', { id: '8888811', name: 'Huawei', parentId: categories.has('5044') ? '5044' : '29101' });
+      }
+      for (const [model, name] of Object.entries(supplement.categories)) {
+        const id = '99999' + model;
+        if (!categories.has(id)) categories.set(id, { id, name, parentId: '8888811' });
+      }
+      const knownIds = new Set();
+      for (const rows of chunks) for (const row of rows) {
+        if (row[2] === 'EndorPhone') knownIds.add(row[0]);
+      }
+      chunks.push(endorphoneSupplementRows(supplement).filter(row => !knownIds.has(row[0])));
+    }
 
     for (const ch of chunks) {
       for (const row of ch) {
-        if (!hiddenProduct(row)) products.push(new Product(row, base));
+        if (!hiddenProduct(row)) products.push(new Product(row, base, categories));
       }
     }
 
     for (const row of Object.values(edits.custom || {})) {
-      if (!hiddenProduct(row)) products.push(new Product(row, base));
+      if (!hiddenProduct(row)) products.push(new Product(row, base, categories));
     }
 
     return {
-      categories: idx.categories,
+      categories: [...categories.values()],
+      categoryIndex: categories,
+      endorphoneModels: Object.values(supplement?.categories || {}),
       products: products.filter(p => Number.isFinite(p.price) && p.price > 0),
       updated: idx.updated,
       base,
@@ -322,7 +348,7 @@ async function loadDB() {
   } catch {
     // Каталог не завантажився: показуємо порожній стан.
   }
-  return { categories: [], products: [] };
+  return { categories: [], products: [], printParts: [] };
 }
 
 
@@ -337,6 +363,14 @@ mountCatalog($('#catDrop'), 'inline');
 $('#newGrid').innerHTML = skeletons(10);
 
 DB = await loadDB();
+if (DB.endorphoneModels?.length) {
+  const menu = (window.MODELS_MENU ||= {});
+  const groups = (menu['Huawei / Honor'] ||= []);
+  const key = name => name.toLowerCase().replace(/^(?:huawei|honor)\s+/, '').replace(/\s+/g, ' ').trim();
+  const existing = new Set(groups.flatMap(group => group.models.map(key)));
+  const added = DB.endorphoneModels.filter(model => !existing.has(key(model)));
+  if (added.length) groups.push({ title: 'ДОДАТКОВІ МОДЕЛІ', models: added.sort((a, b) => a.localeCompare(b, 'uk')) });
+}
 
 /* ====================================================================
    Індекси
@@ -430,7 +464,7 @@ function loadPrint() {
     }
     if (chunks) {
       const add = [];
-      for (const ch of chunks) for (let n = 0; n < ch.length; n++) if (!hiddenProduct(ch[n])) add.push(new Product(ch[n], DB.base));
+      for (const ch of chunks) for (let n = 0; n < ch.length; n++) if (!hiddenProduct(ch[n])) add.push(new Product(ch[n], DB.base, DB.categoryIndex));
       mergeProducts(add);
     }
     printDone = true;
@@ -494,7 +528,7 @@ function target(p) {
   let t = targetCache.get(p);
   if (!t) {
     const n = p.name || '';
-    const i = n.search(/\sдля\s/i);
+    const i = p.material ? n.lastIndexOf(' для ') : n.search(/\sдля\s/i);
     t = tokens(i >= 0 ? n.slice(i + 5) : n);
     targetCache.set(p, t);
   }
@@ -922,12 +956,14 @@ function makeGroups(prods, full = false) {
   }
   const out = [];
   for (const g of m.values()) {
-    if (full && g.v.length && groupIndex.has(g.k)) {
+    if ((full || (g.v[0].material && st.special === 'favorites')) && groupIndex.has(g.k)) {
       g.v = groupIndex.get(g.k).filter((p) => !st.stock || p.available);
     }
     if (!g.v.length) continue;
-    if (g.v.length > 1) g.v = [...g.v].sort((a, b) => Number(b.available) - Number(a.available));
-    g.i = 0;
+    if (g.v.length > 1) g.v = [...g.v].sort((a, b) =>
+      Number(b.available) - Number(a.available) || (a.material && b.material ? a.price - b.price : 0));
+    g.i = g.v[0].material && st.special === 'favorites'
+      ? Math.max(0, g.v.findIndex(p => favorites.has(p.id))) : 0;
     out.push(g);
   }
   return out;
@@ -936,6 +972,7 @@ function makeGroups(prods, full = false) {
 function ensureNames(g) {
   if (g.nm !== undefined) return;
   const v = g.v;
+  if (v[0].material) { g.nm = v[0].u; g.lb = v.map(p => p.material); return; }
   if (v.length === 1) { g.nm = v[0].u; g.lb = null; return; }
   const toks = v.map((p) => p.u.split(/\s+/));
   const min = Math.min(...toks.map((t) => t.length));
@@ -956,7 +993,7 @@ const design = (p) => p.name.split(/\sдля\s/i)[0];
 let freshCache = null;
 function freshPool() {
   if (!freshCache) {
-    freshCache = DB.products.filter((p) => p.available && (isNewP(p) || p.k !== p.id));
+    freshCache = DB.products.filter((p) => p.available && (isNewP(p) || (!p.material && p.k !== p.id)));
     freshCache.sort((a, b) => score(b) - score(a));
   }
   return freshCache;
@@ -1035,11 +1072,11 @@ function swatchesHTML(g, max = 5) {
     if (g.i >= max) idx[max - 1] = g.i;
   }
   const html = idx.map((i) => {
-    const p = g.v[i], lb = ukLabel(g.lb[i]), hex = colorOf(g.lb[i]);
+    const p = g.v[i], lb = ukLabel(g.lb[i]), hex = p.material ? '' : colorOf(g.lb[i]);
     const cls = `sw${i === g.i ? ' on' : ''}${p.available ? '' : ' off'}${hex === 'clear' ? ' clear' : ''}${hex ? '' : ' txt'}`;
     const style = hex && hex !== 'clear' ? ` style="--c:${hex}"` : '';
-    const text = hex ? '' : esc(lb.length > 9 ? lb.slice(0, 8) + '…' : lb);
-    return `<button type="button" class="${cls}" data-i="${i}"${style} title="${esc(lb)}${p.available ? '' : ' — немає'}" aria-label="${esc(lb)}">${text}</button>`;
+    const text = hex ? '' : esc(p.material ? lb : lb.length > 9 ? lb.slice(0, 8) + '…' : lb);
+    return `<button type="button" class="${cls}" data-i="${i}"${style} title="${esc(lb)}${p.available ? '' : ' — немає'}" aria-label="${esc(lb)}"${p.material ? ` aria-pressed="${i === g.i}"` : ''}>${text}</button>`;
   }).join('');
   return html + (n > max ? `<button type="button" class="sw-more" aria-label="Усі варіанти">+${n - max}</button>` : '');
 }
@@ -1067,7 +1104,7 @@ function priceHTML(p) {
 function cardHTML(g) {
   ensureNames(g);
   const p = g.v[g.i], multi = g.v.length > 1;
-  const meta = multi
+  const meta = multi || p.material
     ? `<span class="vl">${esc(ukLabel(g.lb[g.i]))}</span>`
     : `${p.sku ? `<span class="sku">Артикул: ${esc(p.sku)}</span>` : (p.br ? `<span class="br">${esc(p.br)}</span>` : '<span class="sku">&nbsp;</span>')}`;
   return `<article class="card${p.available ? '' : ' is-out'}" tabindex="0" data-k="${esc(g.k)}">
@@ -1078,7 +1115,7 @@ function cardHTML(g) {
       ${favoriteHTML(p)}
       <button type="button" class="ms-quick" aria-label="Швидкий перегляд">Швидкий перегляд</button>
     </div>
-    <div class="sws${multi ? '' : ' is-empty'}" role="group" aria-label="Варіанти">${multi ? swatchesHTML(g) : ''}</div>
+    <div class="sws${multi ? '' : ' is-empty'}${p.material && multi ? ' materials' : ''}" role="group" aria-label="${p.material ? 'Матеріал чохла' : 'Варіанти'}">${multi ? swatchesHTML(g) : ''}</div>
     <div class="meta">${meta}</div>
     <h3>${esc(g.nm)}</h3>
     <div class="foot">
@@ -1131,7 +1168,12 @@ function bindGrid(el, getMap) {
     if (e.target.closest('.fav-toggle')) return;
     if (e.target.closest('.ms-quick')) { openProduct(g, false, true); return; }
     const sw = e.target.closest('.sw');
-    if (sw) { g.i = +sw.dataset.i; updateCard(card, g); return; }
+    if (sw) {
+      g.i = +sw.dataset.i;
+      updateCard(card, g);
+      if (g.v[g.i].material) $(`.sw[data-i="${g.i}"]`, card)?.focus();
+      return;
+    }
     if (e.target.closest('.sw-more')) { openProduct(g); return; }
     const add = e.target.closest('[data-add]');
     if (add) {
@@ -2039,7 +2081,7 @@ const GLASS_KINDS = /\b(2\.5d|2d|3d|4d|5d|6d|9d|10d|21d)\b/i;
 const TYPE_NAME = { cases: 'Чохол', glass: 'Захисне скло', film: 'Захисна плівка', cables: 'Кабель / зарядний пристрій', other: '' };
 
 function compatOf(p) {
-  const i = String(p.name).search(/\sдля\s/i);
+  const i = p.material ? p.name.lastIndexOf(' для ') : String(p.name).search(/\sдля\s/i);
   if (i < 0) return '';
   let t = p.name.slice(i + 5).replace(/\s*\(\s*\d+[.,]\d+\s*["”″']*\s*\)/g, '').trim().split(/\s+/);
   while (t.length > 1) {
@@ -2065,9 +2107,9 @@ function specRows(p, g) {
     const forms = formsOf(p).filter((f) => f !== 'Накладка (задня панель)' || !BOOK_RE.test(n));
     add('Форм-фактор', forms.filter((f) => f !== 'З принтом').slice(0, 3).join(', '));
   }
-  add('Матеріал', MATERIALS.filter(([, re]) => re.test(n)).slice(0, 2).map((m) => m[0]).join(', '));
+  add('Матеріал', p.material || MATERIALS.filter(([, re]) => re.test(n)).slice(0, 2).map((m) => m[0]).join(', '));
   if (t === 'glass') add('Тип скла', (n.match(GLASS_KINDS) || [])[1]?.toUpperCase());
-  add('Колір', colorsOf(p).join(' / ') || (g && g.v.length > 1 ? ukLabel(g.lb[g.i]) : ''));
+  add('Колір', colorsOf(p).join(' / ') || (!p.material && g && g.v.length > 1 ? ukLabel(g.lb[g.i]) : ''));
   add('Сумісність', compatOf(p));
   const diag = n.match(/\(\s*(\d+[.,]\d+)\s*["”″']*\s*\)/);
   add('Діагональ екрана', diag ? `${diag[1].replace(',', '.')}"` : '');
@@ -2216,11 +2258,11 @@ $('#recentClear').addEventListener('click',()=>{recentIds=[];try{localStorage.re
 function pdHTML(g) {
   ensureNames(g);
   const p = g.v[g.i], multi = g.v.length > 1;
-  const chips = multi ? `<div class="vgroup"><div class="vtitle">Колір / дизайн: <b>${esc(ukLabel(g.lb[g.i]))}</b></div>
+  const chips = multi ? `<div class="vgroup"><div class="vtitle">${p.material ? 'Матеріал' : 'Колір / дизайн'}: <b>${esc(ukLabel(g.lb[g.i]))}</b></div>
     <div class="vchips">${g.v.map((q, i) => {
-      const hex = colorOf(g.lb[i]);
+      const hex = q.material ? '' : colorOf(g.lb[i]);
       const dot = hex ? `<i class="dot${hex === 'clear' ? ' clear' : ''}" ${hex !== 'clear' ? `style="--c:${hex}"` : ''}></i>` : '';
-      return `<button type="button" class="vchip${i === g.i ? ' on' : ''}${q.available ? '' : ' off'}" data-i="${i}">${dot}${esc(ukLabel(g.lb[i]))}</button>`;
+      return `<button type="button" class="vchip${i === g.i ? ' on' : ''}${q.available ? '' : ' off'}" data-i="${i}"${q.material ? ` aria-pressed="${i === g.i}"` : ''}>${dot}${esc(ukLabel(g.lb[i]))}</button>`;
     }).join('')}</div></div>` : '';
   return `<form method="dialog"><button class="x" aria-label="Закрити">×</button></form>
     <div class="pd">
@@ -2250,7 +2292,8 @@ const TR = { а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 
 const slugify = (t) => String(t).toLowerCase().replace(/[а-яіїєґёыэъ]/g, (c) => TR[c] ?? '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '');
 const productHash = (g) => { const p = g.v[g.i]; return urlFor(`/p/${encodeURIComponent(p.id)}/${slugify(g.nm || p.u)}`); };
 function groupFor(p) {
-  const v = groupIndex.get(p.k) || [p];
+  const variants = groupIndex.get(p.k) || [p];
+  const v = p.material ? [...variants].sort((a, b) => a.price - b.price) : variants;
   return { k: p.k, v, i: Math.max(0, v.indexOf(p)) };
 }
 function productMeta(g) {
@@ -2300,8 +2343,23 @@ $('#pd').addEventListener('click', (e) => {
     d.innerHTML = pdHTML(pdG);
     rememberProduct(pdG.v[pdG.i]);
     if (!pdQuick) { history.replaceState(null, '', productHash(pdG)); productMeta(pdG); }
-    const card = $(`.card[data-k="${CSS.escape(pdG.k)}"]`);
-    if (card) updateCard(card, pdG);
+    const selector = `.card[data-k="${CSS.escape(pdG.k)}"]`;
+    const selected = pdG.v[pdG.i];
+    if (selected.material) {
+      for (const [id, map] of [['grid', gridMap], ['newGrid', newMap], ['recentGrid', recentMap]]) {
+        const group = map.get(pdG.k);
+        const card = $(`#${id} ${selector}`);
+        const index = group?.v.indexOf(selected);
+        if (card && index >= 0) {
+          group.i = index;
+          updateCard(card, group);
+        }
+      }
+      $(`.vchip[data-i="${pdG.i}"]`, d)?.focus();
+    } else {
+      const card = $(selector);
+      if (card) updateCard(card, pdG);
+    }
     return;
   }
   if (e.target.closest('[data-share]')) {
@@ -2427,7 +2485,7 @@ function drawCart() {
     ? promoNote() + cart.map((i, n) => {
       const p = byId.get(i.id);
       return `<div class="line">${thumb(p)}
-        <span class="line-name">${esc(p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small></span>
+        <span class="line-name">${esc(p.orderName || p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small></span>
         ${qtyHTML(i, n)}
         <b class="price">${money(lineSum(i, free))}</b></div>`;
     }).join('')
@@ -2486,7 +2544,7 @@ function renderSummary() {
   $('#sumLines').innerHTML = promoNote() + cart.map((i, n) => {
     const p = byId.get(i.id);
     return `<div class="sum-line">${thumb(p)}
-      <div class="sum-name"><span>${esc(p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>
+      <div class="sum-name"><span>${esc(p.orderName || p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>
       <div class="sum-meta"><div>${qtyHTML(i, n)}<small>${unitHTML(i, p, free.get(i) || 0)} × ${i.qty}</small></div><b>${money(lineSum(i, free))}</b></div></div>`;
   }).join('');
   $('#sumTotal').textContent = money(cartTotal());
@@ -2656,7 +2714,7 @@ $('#order').addEventListener('submit', async (e) => {
 
   const promo = promoFree();
   const items = cart.flatMap((i) => {
-    const p = byId.get(i.id), fr = promo.get(i) || 0, nm = p.u + (i.d ? ` (комплект −${i.d}%)` : '');
+    const p = byId.get(i.id), fr = promo.get(i) || 0, nm = (p.orderName || p.u) + (i.d ? ` (комплект −${i.d}%)` : '');
     const row = (qty, price, name) => ({ id: i.id, name, sku: p.sku, price, qty, sum: price * qty, design: p.custom ? i.id : undefined });
     const out = [];
     if (i.qty - fr > 0) out.push(row(i.qty - fr, unitPrice(i), nm));
