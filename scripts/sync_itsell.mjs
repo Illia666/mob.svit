@@ -126,7 +126,6 @@ function readPrev(dir) {
 //   order        — порядок товару в повному списку (щоб сайт зібрав список так само, як раніше)
 function writeData(categories, products, dir = 'data') {
   const prev = readPrev(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let fresh = 0, restocked = 0, onSale = 0;
   const rows = products.map((p, order) => {
@@ -194,6 +193,13 @@ function writeData(categories, products, dir = 'data') {
   fs.writeFileSync(`${dir}/index.json`, JSON.stringify({
     updated: new Date().toISOString(), imgBase: IMG_BASE, categories, parts, printParts, printSummary: summary, total: rows.length
   }), 'utf8');
+  // Clean up only obsolete ITsell chunks. Other suppliers share this directory.
+  const activeChunks = new Set([...parts, ...printParts]);
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && /^(?:products|print)-[1-9][0-9]*\.json$/.test(entry.name) && !activeChunks.has(entry.name)) {
+      fs.unlinkSync(`${dir}/${entry.name}`);
+    }
+  }
   const kb = (f) => (fs.statSync(`${dir}/${f}`).size / 1024).toFixed(0);
   console.log(`Записано ${rows.length} товарів: основних ${core.length} (${parts.length} файлів), itsPrint у фоні ${rest.length} (${printParts.length} файлів)`);
 }
