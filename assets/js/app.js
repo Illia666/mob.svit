@@ -2611,13 +2611,35 @@ async function sendOrder(payload) {
   }
 }
 
+// Checkout requires a readable receipt. Reviews and analytics keep their own flow.
+let pendingCheckout = null;
+async function sendConfirmedOrder(payload) {
+  if (!ORDER_ENDPOINT) throw new Error('Missing order endpoint');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  try {
+    const response = await fetch(ORDER_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error('Order not confirmed');
+    const receipt = await response.json();
+    if (receipt?.ok !== true || receipt.id !== payload.id) throw new Error('Order not confirmed');
+    return receipt;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 const bad = (el, on) => el.closest('.phone')?.classList.toggle('bad', on) || el.classList.toggle('bad', on);
 $('#order').addEventListener('input', (e) => bad(e.target, false));
 $('#order').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target, fd = new FormData(f), msg = $('#msg'), btn = $('#orderBtn');
   msg.className = '';
-  if (fd.get('website')) return;
+  if (btn.disabled || fd.get('website')) return;
   const name = String(fd.get('name')).trim().replace(/\s+/g, ' ');
   const digits = String(fd.get('phone')).replace(/\D/g, '');
   const city = String(fd.get('city')).trim(), branch = String(fd.get('branch')).trim();
@@ -2641,46 +2663,54 @@ $('#order').addEventListener('submit', async (e) => {
     if (fr) out.push(row(fr, PROMO_3FOR2.freePrice, `${nm} (акція ${PROMO_3FOR2.badge})`));
     return out;
   });
-  const customIds = cart.filter((i) => byId.get(i.id)?.custom).map((i) => i.id);
-  let designs = [];
-  if (customIds.length) {
-    designs = await getDesigns(customIds);
-    if (!designs) {
-      msg.textContent = 'Макет чохла не знайдено в памʼяті браузера. Видаліть цей товар із кошика й створіть дизайн ще раз.';
-      msg.className = 'err';
-      return;
-    }
-  }
-  const payload = {
-    id: 'MS-' + Date.now().toString(36).toUpperCase(),
-    createdAt: new Date().toISOString(),
+  const customIds = [...new Set(cart.filter((i) => byId.get(i.id)?.custom).map((i) => i.id))];
+  const details = {
     name, phone: '+380' + digits, nocall: !!fd.get('nocall'),
     carrier: fd.get('carrier'), city, branch, payment: fd.get('payment'),
     comment: String(fd.get('comment') || '').trim(),
     items, total: cartTotal()
   };
-  if (designs.length) payload.designs = designs;
-  btn.disabled = true;
-  msg.textContent = 'Надсилаю…';
-  const backup = (flag) => {
-    const { designs: _big, ...light } = payload;
-    const saved = JSON.parse(localStorage.getItem('mobsvit_orders') || '[]');
-    saved.push({ ...light, sent: flag });
-    try { localStorage.setItem('mobsvit_orders', JSON.stringify(saved)); } catch { /* повна памʼять */ }
-  };
-  try {
-    if (!ORDER_ENDPOINT) { backup(false); console.warn('ORDER_ENDPOINT не заданий у config.js — замовлення збережено лише в браузері'); }
-    else await sendOrder(payload);
-  } catch {
-    backup(false);
-    msg.textContent = 'Не вдалося надіслати замовлення. Перевірте звʼязок і спробуйте ще раз.';
+  const signature = JSON.stringify(details);
+  if (pendingCheckout && pendingCheckout.signature !== signature) {
+    msg.textContent = `Підтвердження замовлення ${pendingCheckout.payload.id} не отримано. Відновіть попередні дані для повторної спроби або зверніться до магазину, щоб не оформити дубль.`;
     msg.className = 'err';
-    btn.disabled = false;
     return;
   }
-  forgetDesigns(customIds);
-  cart = [];
-  save();
+  const cartBeforeSend = JSON.stringify(cart);
+  btn.disabled = true;
+  msg.textContent = 'Надсилаю…';
+  let payload;
+  try {
+    if (!pendingCheckout) {
+      const designs = customIds.length ? await getDesigns(customIds) : [];
+      if (!designs || (customIds.length && designs.length !== customIds.length)) {
+        msg.textContent = 'Макет чохла не знайдено в памʼяті браузера. Видаліть цей товар із кошика й створіть дизайн ще раз.';
+        msg.className = 'err';
+        return;
+      }
+      const suffix = Array.from(crypto.getRandomValues(new Uint8Array(6)), n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+      payload = { ...details, id: 'MS-' + Date.now().toString(36).toUpperCase() + suffix, createdAt: new Date().toISOString() };
+      if (designs.length) payload.designs = designs;
+      pendingCheckout = { signature, payload };
+    } else {
+      payload = pendingCheckout.payload;
+    }
+    await sendConfirmedOrder(payload);
+  } catch {
+    msg.textContent = payload
+      ? `Не отримали підтвердження замовлення ${payload.id}. Повторіть спробу на цій сторінці з тими самими даними або зверніться до магазину з номером замовлення.`
+      : 'Не вдалося підготувати замовлення. Спробуйте ще раз.';
+    msg.className = 'err';
+    return;
+  } finally {
+    btn.disabled = false;
+  }
+  pendingCheckout = null;
+  if (cartBeforeSend === JSON.stringify(cart)) {
+    forgetDesigns(customIds);
+    cart = [];
+    save();
+  }
   f.reset();
   $('#coDone').innerHTML = `<h2>Дякуємо! Замовлення ${esc(payload.id)} прийнято</h2>
     <p>${payload.nocall ? 'Ми відправимо замовлення без дзвінка.' : 'Ми зателефонуємо вам для підтвердження.'} Сума: <b>${money(payload.total)}</b>, доставка: ${esc(payload.carrier)}.</p>
