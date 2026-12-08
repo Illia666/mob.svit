@@ -2,10 +2,7 @@ name: Update ITsellOPT Catalog
 
 on:
   schedule:
-    # GitHub cron uses UTC. These two runs cover 03:00 in Europe/Kyiv year-round;
-    # a guard below allows only the run that is actually 03:00 local time.
-    - cron: "0 0 * * *"
-    - cron: "0 1 * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,17 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Check Kyiv time
-        id: kyiv-time
-        if: github.event_name == 'schedule'
-        run: |
-          HOUR=$(node -e "process.stdout.write(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',hourCycle:'h23'}).format(new Date()))")
-          echo "is_three=$([ \"$HOUR\" = \"03\" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Fetch XML and build products.json
-        if: github.event_name == 'workflow_dispatch' || steps.kyiv-time.outputs.is_three == 'true'
         run: node scripts/sync_itsell.mjs
       - name: Commit updated catalog
-        if: github.event_name == 'workflow_dispatch' || steps.kyiv-time.outputs.is_three == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
