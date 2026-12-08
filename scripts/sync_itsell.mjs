@@ -3,8 +3,10 @@ import fs from 'node:fs';
 const FEED_URLS = [
   'https://itsellopt.ua/price_lists/prom.xml',
   'https://itsellopt.ua/price_lists/hydrogel.xml',
-  'https://itsellopt.ua/price_lists/iPrint_ppc_price_t3_uah.xml'
+  'https://itsellopt.ua/price_lists/iPrint_ppc_price_t3_uah.xml',
+  'https://export.endorphone.com.ua/partners/51557/eKS8TD0RGERQe4dJ0orytBQnUZqacvEu_zakupka.xml'
 ];
+const REQUIRED_FEED_COUNT = 3; // основні фіди ITsellOPT; додатковий фід не блокує їх оновлення
 
 function decodeEntities(str = '') {
   return str
@@ -37,18 +39,19 @@ function getAllTags(block, tag) {
   return matches.map((m) => decodeEntities(m[1])).filter(Boolean);
 }
 
-function parseFeedXml(xml, categoriesMap, productsMap) {
+function parseFeedXml(xml, categoriesMap, productsMap, namespace = '') {
   // 1. Категорії
   for (const m of xml.matchAll(/<category\b([^>]*)>([\s\S]*?)<\/category>/gi)) {
     const attrs = m[1];
     const name = decodeEntities(m[2]);
     const idMatch = attrs.match(/\bid=["']([^"']+)["']/i);
     const parentMatch = attrs.match(/\bparentId=["']([^"']+)["']/i);
-    if (idMatch && name && !categoriesMap.has(idMatch[1])) {
-      categoriesMap.set(idMatch[1], {
-        id: idMatch[1],
+    const categoryId = idMatch ? `${namespace}${idMatch[1]}` : '';
+    if (categoryId && name && !categoriesMap.has(categoryId)) {
+      categoriesMap.set(categoryId, {
+        id: categoryId,
         name,
-        parentId: parentMatch ? parentMatch[1] : null
+        parentId: parentMatch ? `${namespace}${parentMatch[1]}` : null
       });
     }
   }
@@ -61,11 +64,13 @@ function parseFeedXml(xml, categoriesMap, productsMap) {
     const idMatch = attrs.match(/\bid=["']([^"']+)["']/i);
     const availMatch = attrs.match(/\bavailable=["']([^"']+)["']/i);
 
-    const id = idMatch ? idMatch[1] : getTag(body, 'vendorCode');
+    const rawId = idMatch ? idMatch[1] : getTag(body, 'vendorCode');
+    const id = rawId ? `${namespace}${rawId}` : '';
     const name = getTag(body, 'name') || getTag(body, 'model');
     const brand = cleanBrand(getTag(body, 'vendor'), getTag(body, 'name') || getTag(body, 'model'));
     const sku = cleanSku(getTag(body, 'vendorCode'));
-    const category = getTag(body, 'categoryId') || 'other';
+    const rawCategory = getTag(body, 'categoryId');
+    const category = rawCategory ? `${namespace}${rawCategory}` : 'other';
     const price = Number(getTag(body, 'price').replace(/\s+/g, '').replace(',', '.')) || 0;
     const oldRaw = ['oldprice', 'price_old', 'old_price', 'priceold'].map((t) => getTag(body, t)).find(Boolean) || '';
     const oldPrice = Number(oldRaw.replace(/\s+/g, '').replace(',', '.')) || 0;
@@ -208,24 +213,26 @@ if (fromIdx > -1) {
 
 const categoriesMap = new Map();
 const productsMap = new Map();
-let okFeeds = 0;
+let okRequiredFeeds = 0;
 
 for (const url of FEED_URLS) {
   console.log(`Завантажую ${url}...`);
   try {
     const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MobilSvitSync/1.0)' } });
     if (!res.ok) { console.warn(`Пропущено ${url}: HTTP ${res.status}`); continue; }
-    const count = parseFeedXml(await res.text(), categoriesMap, productsMap);
-    okFeeds++;
+    const namespace = url.includes('endorphone.com.ua') ? 'endorphone-' : '';
+    const count = parseFeedXml(await res.text(), categoriesMap, productsMap, namespace);
+    if (!namespace) okRequiredFeeds++;
     console.log(`Оброблено ${count} позицій із ${url}`);
   } catch (e) {
     console.warn(`Пропущено ${url}: ${e.message}`);
   }
 }
 
-// Не перезаписуємо каталог, якщо якийсь фід не завантажився: інакше товари «зникнуть» з сайту
-if (okFeeds < FEED_URLS.length) {
-  throw new Error(`Завантажилось ${okFeeds} із ${FEED_URLS.length} фідів — дані не оновлено`);
+// Не перезаписуємо каталог, якщо не завантажились основні фіди ITsellOPT.
+// Endorphone є додатковим джерелом і не зупиняє оновлення основного каталогу під час збою.
+if (okRequiredFeeds < REQUIRED_FEED_COUNT) {
+  throw new Error(`Завантажилось лише ${okRequiredFeeds} основних фідів із ${REQUIRED_FEED_COUNT} — дані не оновлено`);
 }
 if (productsMap.size === 0) throw new Error('Жодного товару не завантажено з жодного фіду');
 
