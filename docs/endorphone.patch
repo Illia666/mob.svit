@@ -1,0 +1,212 @@
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -268,7 +268,11 @@
+     let sku = String(r[3] || '');
+     if (sku.includes('<')) sku = sku.replace(/<.*$/s, '');
+     this.id = id;
+-    this.name = name;
++    this.material = r[13]?.[0] || '';
++    this.phoneModel = r[13]?.[1] || '';
++    this.phoneBrand = r[13]?.[2] || '';
++    this.implicitName = this.material ? name : '';
++    this.name = this.material ? `${name} · ${this.material}` : name;
+     this.brand = brand;
+     this.sku = sku;
+     this.category = r[4];
+@@ -296,7 +300,11 @@
+ 
+ async function loadDB() {
+   try {
+-    const idx = await getJSON('data/index.json');
++    const [idx, endor] = await Promise.all([
++      getJSON('data/index.json'),
++      fetch('data/endor-index.json', { signal: AbortSignal.timeout?.(3500) })
++        .then(r => r.ok ? r.json() : null).catch(() => null),
++    ]);
+     const base = idx.imgBase || '';
+     const chunks = await Promise.all(idx.parts.map(f => getJSON('data/' + f)));
+     const products = [];
+@@ -312,7 +320,9 @@
+     }
+ 
+     return {
+-      categories: idx.categories,
++      categories: [...idx.categories, ...(endor?.categories || [])],
++      endorParts: endor?.parts || [],
++      endorModels: endor?.models || {},
+       products: products.filter(p => Number.isFinite(p.price) && p.price > 0),
+       updated: idx.updated,
+       base,
+@@ -337,6 +347,10 @@
+ $('#newGrid').innerHTML = skeletons(10);
+ 
+ DB = await loadDB();
++const phoneMenu = window.MODELS_MENU ||= {};
++for (const [brand, models] of Object.entries(DB.endorModels || {})) {
++  (phoneMenu[brand] ||= []).push({ title: 'Додаткові моделі EndorPhone', models });
++}
+ 
+ /* ====================================================================
+    Індекси
+@@ -403,7 +417,7 @@
+   });
+ }
+ 
+-let printDone = !DB.printParts.length;
++let printDone = !(DB.printParts?.length || DB.endorParts?.length);
+ let printPromise = null;
+ const ensurePrint = () => (printPromise ||= loadPrint());
+ const whenFull = (fn) => (printDone ? fn() : ensurePrint().then(fn));
+@@ -422,17 +436,26 @@
+ }
+ 
+ function loadPrint() {
+-  return (async () => {
+-    let chunks = null;
+-    for (let t = 0; t < 3 && !chunks; t++) {
+-      try { chunks = await Promise.all(DB.printParts.map((f) => getJSON('data/' + f))); }
+-      catch { await new Promise((r) => setTimeout(r, 1500 * (t + 1))); }
+-    }
+-    if (chunks) {
+-      const add = [];
+-      for (const ch of chunks) for (let n = 0; n < ch.length; n++) if (!hiddenProduct(ch[n])) add.push(new Product(ch[n], DB.base));
+-      mergeProducts(add);
++  const getParts = async (parts = []) => {
++    for (let t = 0; t < 3; t++) {
++      try {
++        const result = [];
++        for (let i = 0; i < parts.length; i += 6) {
++          const batch = await Promise.all(parts.slice(i, i + 6).map(f => getJSON('data/' + f)));
++          for (const chunk of batch) {
++            for (const row of chunk) if (!hiddenProduct(row)) result.push(new Product(row, DB.base));
++          }
++        }
++        return result;
++      } catch {
++        if (t < 2) await new Promise(r => setTimeout(r, 1500 * (t + 1)));
++      }
+     }
++    return [];
++  };
++  return (async () => {
++    const [print, endor] = await Promise.all([getParts(DB.printParts), getParts(DB.endorParts)]);
++    if (print.length || endor.length) mergeProducts(print.concat(endor));
+     printDone = true;
+   })();
+ }
+@@ -495,7 +518,7 @@
+   if (!t) {
+     const n = p.name || '';
+     const i = n.search(/\sдля\s/i);
+-    t = tokens(i >= 0 ? n.slice(i + 5) : n);
++    t = tokens(p.phoneModel || (i >= 0 ? n.slice(i + 5) : n));
+     targetCache.set(p, t);
+   }
+   return t;
+@@ -623,6 +646,17 @@
+ function matchesModel(p, m, strict) {
+   const pw = target(p);
+   const branches = m.branches || [m];
++  if (p.material) {
++    const endor = buildBranchObj(pw);
++    const q = branches[0] || m;
++    // Both known brands must agree; also support short labels in the existing menu.
++    return branches.some(b => {
++      if (b.w.join(' ') === pw.join(' ')) return true;
++      if (BRAND_WORDS.has(b.w[0]) && BRAND_WORDS.has(pw[0]) && b.w[0] !== pw[0]) return false;
++      return (b.s.length ? b.s : b.w).join(' ') === (endor.s.length ? endor.s : pw).join(' ') &&
++        (!q.w.some(x => x === 'fourg' || x === 'fiveg') || b.w.some(x => x === 'fourg' || x === 'fiveg'));
++    });
++  }
+   return branches.some((b) => matchesBranch(pw, b, strict));
+ }
+ // </matcher>
+@@ -936,6 +970,11 @@
+ function ensureNames(g) {
+   if (g.nm !== undefined) return;
+   const v = g.v;
++  if (v[0]?.material) {
++    g.nm = toUk(v[0].implicitName);
++    g.lb = v.map(p => p.material);
++    return;
++  }
+   if (v.length === 1) { g.nm = v[0].u; g.lb = null; return; }
+   const toks = v.map((p) => p.u.split(/\s+/));
+   const min = Math.min(...toks.map((t) => t.length));
+@@ -1045,7 +1084,7 @@
+ }
+ 
+ // Акція 1+1=3: чохол до maxPrice грн, не індивідуальний дизайн
+-const promoOk = (p) => !!p && PROMO_3FOR2.enabled && !p.custom && p.available && p.price > 0 && p.price <= PROMO_3FOR2.maxPrice && typeOf(p) === 'cases';
++const promoOk = (p) => !!p && PROMO_3FOR2.enabled && !p.custom && !p.material && p.available && p.price > 0 && p.price <= PROMO_3FOR2.maxPrice && typeOf(p) === 'cases';
+ function badgesHTML(p) {
+   const disc = p.oldPrice && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
+   let html = '';
+@@ -1237,7 +1276,12 @@
+   let s = brandCache.map.get(brand);
+   if (!s) {
+     s = new Set();
+-    for (const g of (window.MODELS_MENU || {})[brand] || []) for (const name of g.models || []) modelProducts(DB.products, name).forEach((p) => s.add(p));
++    const core = DB.products.filter(p => !p.material);
++    for (const g of (window.MODELS_MENU || {})[brand] || []) {
++      if (g.title === 'Додаткові моделі EndorPhone') continue;
++      for (const name of g.models || []) modelProducts(core, name).forEach(p => s.add(p));
++    }
++    for (const p of DB.products) if (p.phoneBrand === brand) s.add(p);
+     brandCache.map.set(brand, s);
+   }
+   return s;
+@@ -2039,6 +2083,7 @@
+ const TYPE_NAME = { cases: 'Чохол', glass: 'Захисне скло', film: 'Захисна плівка', cables: 'Кабель / зарядний пристрій', other: '' };
+ 
+ function compatOf(p) {
++  if (p.phoneModel) return p.phoneModel;
+   const i = String(p.name).search(/\sдля\s/i);
+   if (i < 0) return '';
+   let t = p.name.slice(i + 5).replace(/\s*\(\s*\d+[.,]\d+\s*["”″']*\s*\)/g, '').trim().split(/\s+/);
+@@ -2065,9 +2110,9 @@
+     const forms = formsOf(p).filter((f) => f !== 'Накладка (задня панель)' || !BOOK_RE.test(n));
+     add('Форм-фактор', forms.filter((f) => f !== 'З принтом').slice(0, 3).join(', '));
+   }
+-  add('Матеріал', MATERIALS.filter(([, re]) => re.test(n)).slice(0, 2).map((m) => m[0]).join(', '));
++  add('Матеріал', p.material || MATERIALS.filter(([, re]) => re.test(n)).slice(0, 2).map((m) => m[0]).join(', '));
+   if (t === 'glass') add('Тип скла', (n.match(GLASS_KINDS) || [])[1]?.toUpperCase());
+-  add('Колір', colorsOf(p).join(' / ') || (g && g.v.length > 1 ? ukLabel(g.lb[g.i]) : ''));
++  if (!p.material) add('Колір', colorsOf(p).join(' / ') || (g && g.v.length > 1 ? ukLabel(g.lb[g.i]) : ''));
+   add('Сумісність', compatOf(p));
+   const diag = n.match(/\(\s*(\d+[.,]\d+)\s*["”″']*\s*\)/);
+   add('Діагональ екрана', diag ? `${diag[1].replace(',', '.')}"` : '');
+@@ -2105,7 +2150,7 @@
+ }
+ const disc = (n) => Math.round(n * (100 - BUNDLE_DISCOUNT) / 100);
+ function bundleHTML(p) {
+-  if (!BUNDLE_DISCOUNT || typeOf(p) !== 'cases' || !p.available || !p.price) return '';
++  if (!BUNDLE_DISCOUNT || p.material || typeOf(p) !== 'cases' || !p.available || !p.price) return '';
+   const f = protectFor(p);
+   if (!f) return '';
+   const rows = [['glass', 'Чохол + скло'], ['film', 'Чохол + плівка']].filter(([k]) => f[k]).map(([k, label]) => {
+@@ -2216,7 +2261,7 @@
+ function pdHTML(g) {
+   ensureNames(g);
+   const p = g.v[g.i], multi = g.v.length > 1;
+-  const chips = multi ? `<div class="vgroup"><div class="vtitle">Колір / дизайн: <b>${esc(ukLabel(g.lb[g.i]))}</b></div>
++  const chips = multi ? `<div class="vgroup"><div class="vtitle">${p.material ? 'Матеріал' : 'Колір / дизайн'}: <b>${esc(ukLabel(g.lb[g.i]))}</b></div>
+     <div class="vchips">${g.v.map((q, i) => {
+       const hex = colorOf(g.lb[i]);
+       const dot = hex ? `<i class="dot${hex === 'clear' ? ' clear' : ''}" ${hex !== 'clear' ? `style="--c:${hex}"` : ''}></i>` : '';
+--- a/.github/workflows/update-catalog.yml
++++ b/.github/workflows/update-catalog.yml
+@@ -22,6 +22,13 @@
+           node-version: "20"
+       - name: Fetch XML and build products.json
+         run: node scripts/sync_itsell.mjs
++      - name: Refresh EndorPhone retail catalog (optional)
++        env:
++          ENDORPHONE_FEED_URL: ${{ secrets.ENDORPHONE_FEED_URL }}
++        run: |
++          if [ -n "$ENDORPHONE_FEED_URL" ]; then
++            python3 scripts/sync_endorphone.py || echo "::warning::EndorPhone unavailable; previous snapshot kept"
++          fi
+       - name: Commit updated catalog
+         run: |
+           git config user.name "github-actions[bot]"
