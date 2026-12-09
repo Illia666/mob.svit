@@ -5,6 +5,7 @@
   <link rel="icon" type="image/png" href="/assets/images/favicon.png">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/">
   <script>
     /* 1) Відновлення адреси після редіректу з 404.html (GitHub Pages) */
     (function (l) {
@@ -16,7 +17,7 @@
     /* 2) <base>, щоб style.css, app.js, data/ знаходились і на /catalog, і на /p/123/slug */
     (function (l) {
       var seg = /github\.io$/.test(l.hostname) ? l.pathname.split('/')[1] : '';
-      document.write('<base href="/' + (seg ? seg + '/' : '') + '">');
+      if (seg) document.querySelector('base').href = '/' + seg + '/';
     }(location));
   </script>
   <title>Mobil Svit — аксесуари для смартфонів: чохли, скло, зарядки, кабелі</title>
@@ -179,6 +180,7 @@
         <h2 id="catTilesTitle">Популярні категорії</h2>
       </div>
       <div class="cat-tiles-grid" id="catTilesGrid"></div>
+      <a class="link-btn" href="models/">Усі моделі телефонів</a>
     </section>
 
     <section class="shelf" aria-labelledby="newTitle">
@@ -194,6 +196,7 @@
     <section class="reviews" id="reviews" aria-labelledby="revTitle"></section>
   </section>
 
+  <!-- model-preview -->
   <!-- КАТАЛОГ -->
   <section id="catalogView" hidden aria-label="Каталог">
     <div class="page-head">

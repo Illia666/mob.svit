@@ -5,6 +5,7 @@
   <link rel="icon" type="image/png" href="/assets/images/favicon.png">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/">
   <script>
     /* 1) Відновлення адреси після редіректу з 404.html (GitHub Pages) */
     (function (l) {
@@ -16,7 +17,7 @@
     /* 2) <base>, щоб style.css, app.js, data/ знаходились і на /catalog, і на /p/123/slug */
     (function (l) {
       var seg = /github\.io$/.test(l.hostname) ? l.pathname.split('/')[1] : '';
-      document.write('<base href="/' + (seg ? seg + '/' : '') + '">');
+      if (seg) document.querySelector('base').href = '/' + seg + '/';
     }(location));
   </script>
   <title>Чохли та скло для TECNO Camon 17 — Mobil Svit</title>
@@ -27,7 +28,7 @@
   <meta property="og:site_name" content="Mobil Svit">
   <meta property="og:locale" content="uk_UA">
   <meta property="og:title" content="Чохли та скло для TECNO Camon 17 — Mobil Svit">
-  <meta property="og:description" content="Чохли, захисне скло, зарядні пристрої, кабелі та аксесуари для всіх моделей смартфонів. Доставка по Україні.">
+  <meta property="og:description" content="Аксесуари для TECNO Camon 17: чохли, захисне скло, плівки. Доставка по Україні.">
   <meta property="og:url" content="https://mobsvit.com.ua/models/t/tecno-camon-17/">
   <meta property="og:image" content="https://mobsvit.com.ua/assets/images/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -36,7 +37,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap&subset=cyrillic">
-  <link rel="stylesheet" href="assets/css/style.css?v=endorphone-cases">
+  <link rel="stylesheet" href="assets/css/style.css?v=shopping-flow">
+  <link rel="stylesheet" href="assets/css/model-seo.css">
 </head>
 <body>
 <a class="skip" href="#main">Перейти до вмісту</a>
@@ -110,7 +112,7 @@
 
 <main id="main">
   <!-- ГОЛОВНА -->
-  <section id="home" aria-label="Головна">
+  <section id="home" hidden aria-label="Головна">
     <h1 class="sr">Mobil Svit — аксесуари для смартфонів</h1>
     <div class="hero">
       <aside class="hero-cat" id="heroCat" aria-label="Категорії"></aside>
@@ -179,6 +181,7 @@
         <h2 id="catTilesTitle">Популярні категорії</h2>
       </div>
       <div class="cat-tiles-grid" id="catTilesGrid"></div>
+      <a class="link-btn" href="models/">Усі моделі телефонів</a>
     </section>
 
     <section class="shelf" aria-labelledby="newTitle">
@@ -194,6 +197,25 @@
     <section class="reviews" id="reviews" aria-labelledby="revTitle"></section>
   </section>
 
+  <section id="modelPreview" class="model-preview" data-model="Camon 17" aria-labelledby="modelPreviewTitle">
+    <div class="page-head">
+      <nav class="crumbs" aria-label="Навігація"><a href="./">Головна</a><span aria-hidden="true">/</span><a href="models/">Моделі телефонів</a></nav>
+      <h1 id="modelPreviewTitle">Чохли та скло для TECNO Camon 17</h1>
+      <p class="view-note">Аксесуари для TECNO Camon 17. Доставка по Україні.</p>
+    </div>
+    <h2>Добірка для TECNO Camon 17</h2>
+      <div class="grid"><a class="model-preview-card" href="p/00000050962_1">
+        <img src="https://itsellopt.ua/uploads/Ws46O1YkcCsx39etepTjqOMyAHrZY11q.jpg" alt="" width="300" height="300" decoding="async" loading="lazy">
+        <span>TPU чехол Epic Transparent 1,5mm Full Camera для TECNO Camon 17 Бесцветный (прозрачный)</span>
+      </a><a class="model-preview-card" href="p/00000048564_1">
+        <img src="https://itsellopt.ua/uploads/E0cRxG4H0f3sV7xfUkdEJst5U1AhglfO.jpg" alt="" width="300" height="300" decoding="async" loading="lazy">
+        <span>TPU чехол Epic Transparent 1,5mm для TECNO Camon 17 Бесцветный (прозрачный)</span>
+      </a></div>
+    <nav class="model-preview-links" aria-label="Категорії аксесуарів"><a href="models/t/tecno-camon-17/cases">Чохли для TECNO Camon 17</a><a href="models/t/tecno-camon-17/glass">Захисне скло для TECNO Camon 17</a><a href="models/t/tecno-camon-17/film">Плівки для TECNO Camon 17</a></nav>
+    <h2>Інші моделі серії</h2>
+      <nav class="model-preview-links" aria-label="Інші моделі"><a href="models/t/tecno-camon-16-se/">TECNO Camon 16 SE</a><a href="models/t/tecno-camon-17-pro/">TECNO Camon 17 Pro</a><a href="models/t/tecno-camon-17p/">TECNO Camon 17P</a><a href="models/t/tecno-camon-18-18p/">TECNO Camon 18 / 18P</a><a href="models/t/tecno-camon-19/">TECNO Camon 19</a></nav>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Головна","item":"https://mobsvit.com.ua/"},{"@type":"ListItem","position":2,"name":"Моделі телефонів","item":"https://mobsvit.com.ua/models/"},{"@type":"ListItem","position":3,"name":"TECNO Camon 17","item":"https://mobsvit.com.ua/models/t/tecno-camon-17/"}]}</script>
+  </section>
   <!-- КАТАЛОГ -->
   <section id="catalogView" hidden aria-label="Каталог">
     <div class="page-head">
@@ -297,7 +319,7 @@
           <input id="cuZoom" type="range" min="50" max="400" value="100">
           <button type="button" class="link-btn" id="cuReset">Скинути</button>
         </div>
-        <p class="cu-hint" id="cuHint" hidden>Перетягуйте фото пальцем або мишею, колесом чи повзунком змінюйте масштаб.</p>
+        <p class="cu-hint" id="cuHint" hidden>Перетягуйте фото пальцем або мишею, змінюйте масштаб двома пальцями, колесом або повзунком.</p>
         <p class="cu-hint">Розташування камер на макеті орієнтовне.</p>
       </div>
 
@@ -318,7 +340,7 @@
             <button type="button" class="buy" id="cuPick">Завантажити зображення</button>
             <button type="button" class="link-btn" id="cuRemove" hidden>Прибрати</button>
           </div>
-          <p class="cu-note" id="cuNote">Формати JPG, PNG, WebP. Розмір — не менше 1024×768.</p>
+          <p class="cu-note" id="cuNote" role="status">Формати JPG, PNG, WebP. Розмір — не менше 1024×768.</p>
         </div>
 
         <div class="cu-block">
@@ -332,7 +354,8 @@
         <div class="cu-buy">
           <div class="cu-price"><span>Ціна</span><b id="cuPrice"></b></div>
           <button type="button" class="buy" id="cuAdd" disabled>Додати в кошик</button>
-          <p class="cu-why" id="cuWhy"></p>
+          <button type="button" class="link-btn" id="cuCancelEdit" hidden>Скасувати редагування</button>
+          <p class="cu-why" id="cuWhy" role="status"></p>
         </div>
 
         <ul class="cu-facts" id="cuFacts"></ul>
@@ -378,7 +401,7 @@
           <div class="co-ctl"><select id="oPay" name="payment"><option>Післяплата</option></select></div></div>
 
         <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <div class="co-submit"><span></span><div><button class="buy" id="orderBtn" type="submit">Оформити замовлення</button><p id="msg" role="status"></p></div></div>
+        <div class="co-submit"><span></span><div><p class="co-submit-total">До сплати за товари <b id="coSubmitTotal"></b></p><button class="buy" id="orderBtn" type="submit">Оформити замовлення</button><p id="msg" role="status"></p></div></div>
       </form>
       <aside class="co-sum" id="coSum" aria-label="Ваше замовлення">
         <h2>Ваше замовлення</h2>
@@ -392,7 +415,7 @@
         </div>
       </aside>
     </div>
-    <div id="coDone" class="co-done" hidden></div>
+    <div id="coDone" class="co-done" tabindex="-1" hidden></div>
   </section>
 </main>
 
@@ -468,6 +491,22 @@
 </dialog>
 
 <script src="assets/js/catalog/models_data.js"></script>
-<script src="assets/js/app.js?v=model-paths" type="module"></script>
+<script src="assets/js/app.js?v=shopping-flow" type="module"></script>
+<script>
+  (() => {
+    const preview = document.getElementById('modelPreview');
+    const views = ['home', 'catalogView', 'customView', 'checkoutView']
+      .map(id => document.getElementById(id)).filter(Boolean);
+    const observer = new MutationObserver(sync);
+    function sync() {
+      if (views.some(view => !view.hidden)) {
+        preview.hidden = true;
+        observer.disconnect();
+      }
+    }
+    for (const view of views) observer.observe(view, { attributes: true, attributeFilter: ['hidden'] });
+    sync();
+  })();
+</script>
 </body>
 </html>
