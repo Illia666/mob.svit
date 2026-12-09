@@ -1,7 +1,7 @@
 import { installItsellModels } from './catalog/itsell-models.js';
 import { readBanners } from './catalog/banner-list.js';
 import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, PROMO_3FOR2, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
-import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
+import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js?v=shopping-flow';
 
 /* ====================================================================
    Допоміжне
@@ -911,7 +911,7 @@ function applyFacets(base) {
   return base.filter((p) => activeKeys.every((k) => !st[FACETS[k].st] || FACETS[k].get(p).includes(st[FACETS[k].st])));
 }
 
-function modelProducts(base, raw) {
+function modelProducts(base, raw, allowFallback = true) {
   const entry = itsellModels.get(raw);
   if (entry && !entry.existing) {
     // Use the supplier's compatibility category even when a product title is abbreviated.
@@ -936,7 +936,7 @@ function modelProducts(base, raw) {
     return (b.key && p.s.includes(b.key)) || (last && p.s.includes(last)) || (b.num && p.s.includes(b.num));
   }));
   const strictRes = pre.filter((p) => matchesModel(p, m, true));
-  const matched = strictRes.length ? strictRes : pre.filter((p) => matchesModel(p, m, false));
+  const matched = strictRes.length || !allowFallback ? strictRes : pre.filter((p) => matchesModel(p, m, false));
   if (!entry?.ids.size) return matched;
   const selected = new Set(matched);
   return base.filter(product => selected.has(product) || entry.ids.has(product.category));
@@ -1368,7 +1368,10 @@ function updateHead() {
   } else if (st.special === 'arrivals') {
     title = 'Надходження';
     note = `Товари, які знову зʼявилися в наявності за останні ${ARRIVAL_DAYS} днів.`;
-  } else if (st.exactModel) title = st.exactModel;
+  } else if (st.exactModel) {
+    title = st.exactModel;
+    note = 'Аксесуари для вибраної моделі';
+  }
   else if (st.q) title = `Пошук: «${st.q}»`;
   else if (st.f) title = st.title || 'Добірка';
   else if (st.cat) title = catById.get(st.cat)?.name || 'Каталог';
@@ -1512,9 +1515,9 @@ function applyView(hash) {
   closeMenus();
   if (v === 'catalog') refresh(st.page);
   else if (v === 'checkout') { renderCheckout(); document.title = 'Оформлення замовлення — Mobil Svit'; }
-  else if (v === 'custom') document.title = 'Свій дизайн чохлів — Mobil Svit';
+  else if (v === 'custom') { customCase.useSelectedModel(); document.title = 'Свій дизайн чохлів — Mobil Svit'; }
   else document.title = HOME_TITLE;
-  window.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 function navigate(v) {
   const h = v === 'catalog' ? catalogRoute() : v === 'checkout' ? '/checkout' : v === 'custom' ? '/custom-case' : '/';
@@ -2307,6 +2310,7 @@ function pdHTML(g) {
       <div class="pd-media">${p.img ? `<button type="button" class="ms-zoom" aria-label="Збільшити фото" aria-pressed="false"><img src="${esc(p.img)}" alt="${esc(p.u)}"><span>Збільшити фото ⊕</span></button>` : '<div class="ph" style="aspect-ratio:3/4">Фото відсутнє</div>'}</div>
       <div class="pd-info">
         <h2>${esc(p.u)}</h2>
+        ${st.exactModel && modelProducts([p], st.exactModel, false).length ? `<p class="view-note">Для моделі ${esc(st.exactModel)}</p>` : ''}
         ${p.description ? `<p style="white-space:pre-line">${esc(p.description)}</p>` : ''}
         <div class="pd-meta">
           <span>${esc(p.br)}${p.sku ? `${p.br ? ' · ' : ''}арт. ${esc(p.sku)}` : ''}</span>
@@ -2509,6 +2513,10 @@ $('#cartRecommendations').addEventListener('click', e => {
   addToCart(p.id); drawCart();
 });
 
+function designEditHTML(p) {
+  return p.editable ? `<button type="button" class="link-btn design-edit" data-edit-design="${esc(p.id)}">Редагувати дизайн</button>` : '';
+}
+
 function drawCart() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) {
     $('#cartRecommendations').hidden = true;
@@ -2523,7 +2531,7 @@ function drawCart() {
     ? promoNote() + cart.map((i, n) => {
       const p = byId.get(i.id);
       return `<div class="line">${thumb(p)}
-        <span class="line-name">${esc(p.orderName || p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small></span>
+        <span class="line-name">${esc(p.orderName || p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small>${designEditHTML(p)}</span>
         ${qtyHTML(i, n)}
         <b class="price">${money(lineSum(i, free))}</b></div>`;
     }).join('')
@@ -2549,7 +2557,19 @@ function addBundle(a, b) {
   }
   save();
 }
-function changeCart(e) {
+async function changeCart(e) {
+  const edit = e.target.closest('[data-edit-design]');
+  if (edit) {
+    edit.disabled = true;
+    const source = edit.closest('#cartD') ? 'cart' : 'checkout';
+    const opened = await customCase.openDesign(edit.dataset.editDesign, source);
+    edit.disabled = false;
+    if (!opened && edit.isConnected) {
+      edit.textContent = 'Макет недоступний для редагування';
+      edit.disabled = true;
+    }
+    return;
+  }
   const del = e.target.closest('[data-del]');
   if (del) {
     const l = cart[+del.dataset.del];
@@ -2582,10 +2602,11 @@ function renderSummary() {
   $('#sumLines').innerHTML = promoNote() + cart.map((i, n) => {
     const p = byId.get(i.id);
     return `<div class="sum-line">${thumb(p)}
-      <div class="sum-name"><span>${esc(p.orderName || p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>
+      <div class="sum-name"><span>${esc(p.orderName || p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>${designEditHTML(p)}
       <div class="sum-meta"><div>${qtyHTML(i, n)}<small>${unitHTML(i, p, free.get(i) || 0)} × ${i.qty}</small></div><b>${money(lineSum(i, free))}</b></div></div>`;
   }).join('');
   $('#sumTotal').textContent = money(cartTotal());
+  $('#coSubmitTotal').textContent = money(cartTotal());
   const done = !$('#coDone').hidden;
   $('#order').hidden = empty || done;
   $('#coSum').hidden = empty || done;
@@ -2594,6 +2615,7 @@ function renderSummary() {
 function renderCheckout() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) { whenFull(renderCheckout); return; }
   cart = cart.filter((i) => byId.get(i.id)?.available);
+  save();
   if (cart.length) $('#coDone').hidden = true;
   syncCarrier();
   renderSummary();
@@ -2605,11 +2627,12 @@ function syncCarrier() {
   $('#oBranchL').textContent = np ? 'Відділення / поштомат' : 'Відділення Укрпошти';
   $('#oBranch').placeholder = np ? 'Напр.: Відділення №12 або Поштомат №3456' : 'Поштовий індекс та/або адреса відділення';
 }
-$('#oCarrier').addEventListener('change', () => { $('#oBranch').value = ''; syncCarrier(); });
+$('#oCarrier').addEventListener('change', () => { resetBranch(); syncCarrier(); });
 
 $('#oPhone').addEventListener('input', (e) => {
   let d = e.target.value.replace(/\D/g, '');
-  if (d.startsWith('380')) d = d.slice(3); else if (d.startsWith('0')) d = d.slice(1);
+  if (d.length > 9 && d.startsWith('380')) d = d.slice(3);
+  else if (d.startsWith('0')) d = d.slice(1);
   d = d.slice(0, 9);
   e.target.value = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 9)].filter(Boolean).join(' ');
 });
@@ -2628,18 +2651,41 @@ const userErr = (m) => Object.assign(new Error(m), { user: true });
 
 function autocomplete(input, fetcher, onPick) {
   const box = document.createElement('ul');
-  box.className = 'ac-list'; box.hidden = true; box.setAttribute('role', 'listbox');
+  box.id = input.id + 'Suggestions';
+  box.className = 'ac-list';
+  box.hidden = true;
+  box.setAttribute('role', 'listbox');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', box.id);
+  input.setAttribute('aria-expanded', 'false');
   input.parentNode.classList.add('ac');
   input.parentNode.appendChild(box);
   let items = [], idx = -1, timer, seq = 0;
-  const hide = () => { box.hidden = true; idx = -1; };
-  const mark = () => $$('li[data-i]', box).forEach((li, i) => li.classList.toggle('on', i === idx));
+  const hide = () => {
+    box.hidden = true;
+    idx = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
+  const mark = () => {
+    $$('li[data-i]', box).forEach((li, i) => {
+      li.classList.toggle('on', i === idx);
+      li.setAttribute('aria-selected', String(i === idx));
+    });
+    const option = box.children[idx];
+    if (option) {
+      input.setAttribute('aria-activedescendant', option.id);
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  };
   const render = (list, note) => {
     items = list; idx = -1;
     box.innerHTML = list.length
-      ? list.map((x, i) => `<li role="option" data-i="${i}">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</li>`).join('')
+      ? list.map((x, i) => `<li role="option" id="${box.id}-${i}" data-i="${i}">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</li>`).join('')
       : `<li class="ac-note">${esc(note || 'Нічого не знайдено — введіть вручну')}</li>`;
     box.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
   };
   const pick = (i) => {
     const x = items[i];
@@ -2648,10 +2694,11 @@ function autocomplete(input, fetcher, onPick) {
     input.classList.remove('bad');
     onPick && onPick(x);
   };
+  const reset = () => { clearTimeout(timer); ++seq; hide(); };
   const run = () => {
-    clearTimeout(timer);
+    reset();
+    const my = seq;
     timer = setTimeout(async () => {
-      const my = ++seq;
       try {
         const list = await fetcher(input.value.trim());
         if (my !== seq || document.activeElement !== input) return;
@@ -2665,7 +2712,7 @@ function autocomplete(input, fetcher, onPick) {
   };
   input.addEventListener('input', run);
   input.addEventListener('focus', run);
-  input.addEventListener('blur', () => setTimeout(hide, 150));
+  input.addEventListener('blur', reset);
   input.addEventListener('keydown', (e) => {
     if (box.hidden || !items.length) return;
     if (e.key === 'ArrowDown') { idx = (idx + 1) % items.length; mark(); e.preventDefault(); }
@@ -2673,22 +2720,28 @@ function autocomplete(input, fetcher, onPick) {
     else if (e.key === 'Enter' && idx >= 0) { pick(idx); e.preventDefault(); }
     else if (e.key === 'Escape') hide();
   });
-  box.addEventListener('mousedown', (e) => {
+  box.addEventListener('mousedown', (e) => { if (e.target.closest('li[data-i]')) e.preventDefault(); });
+  box.addEventListener('click', (e) => {
     const li = e.target.closest('li[data-i]');
-    if (li) { e.preventDefault(); pick(+li.dataset.i); }
+    if (li) pick(+li.dataset.i);
   });
+  return reset;
 }
 
 let cityRef = '';
-$('#oCity').addEventListener('input', () => { cityRef = ''; });
+function resetBranch() {
+  $('#oBranch').value = '';
+  resetBranchSuggestions();
+}
+$('#oCity').addEventListener('input', () => { cityRef = ''; resetBranch(); });
 autocomplete($('#oCity'), async (q) => {
   if (!NOVA_POSHTA_KEY || q.length < 2) return null;
   const data = await npCall('Address', 'searchSettlements', { CityName: q, Limit: 10 });
   return (data[0]?.Addresses || []).filter((x) => x.DeliveryCity)
     .map((x) => ({ value: x.Present, label: x.Present, ref: x.DeliveryCity }));
-}, (x) => { cityRef = x.ref; $('#oBranch').value = ''; });
+}, (x) => { cityRef = x.ref; resetBranch(); });
 
-autocomplete($('#oBranch'), async (q) => {
+const resetBranchSuggestions = autocomplete($('#oBranch'), async (q) => {
   if (!NOVA_POSHTA_KEY || !carrierNP()) return null;
   if (!cityRef) throw userErr('Спочатку виберіть місто зі списку підказок');
   const data = await npCall('AddressGeneral', 'getWarehouses', { CityRef: cityRef, FindByString: q, Language: 'UA', Limit: 30 });
@@ -2729,7 +2782,11 @@ async function sendConfirmedOrder(payload) {
   }
 }
 
-const bad = (el, on) => el.closest('.phone')?.classList.toggle('bad', on) || el.classList.toggle('bad', on);
+const bad = (el, on) => {
+  (el.closest('.phone') || el).classList.toggle('bad', on);
+  if (on) el.setAttribute('aria-invalid', 'true');
+  else el.removeAttribute('aria-invalid');
+};
 $('#order').addEventListener('input', (e) => bad(e.target, false));
 $('#order').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2808,10 +2865,13 @@ $('#order').addEventListener('submit', async (e) => {
     save();
   }
   f.reset();
+  cityRef = '';
+  resetBranch();
   $('#coDone').innerHTML = `<h2>Дякуємо! Замовлення ${esc(payload.id)} прийнято</h2>
     <p>${payload.nocall ? 'Ми відправимо замовлення без дзвінка.' : 'Ми зателефонуємо вам для підтвердження.'} Сума: <b>${money(payload.total)}</b>, доставка: ${esc(payload.carrier)}.</p>
     <a class="buy co-link" href="./">На головну</a>`;
   $('#coDone').hidden = false;
+  $('#coDone').focus({ preventScroll: true });
   btn.disabled = false;
   msg.textContent = '';
   renderSummary();
@@ -3264,22 +3324,41 @@ renderInfoBlocks();
    Підбір за моделлю телефону на головній (бренд → серія → модель)
    ==================================================================== */
 const MY_KEY = 'myPhone';
-const fNorm = (x) => String(x).toLowerCase().replace(/[’'"”″]/g, '').replace(/\s+/g, ' ').trim();
+// Compare each alias separately so unrelated aliases cannot satisfy one query.
+const compactModel = (value) => String(value).normalize('NFKC').toLowerCase()
+  .replace(/\+/g, 'plus').replace(/[^\p{L}\p{N}]/gu, '');
 const FINDER_MODELS = [];
 Object.entries(MENU).forEach(([brand, groups]) => groups.forEach((gr) => gr.models.forEach((name) => {
-  FINDER_MODELS.push({ brand, name, label: new RegExp(`^${brand.split(' ')[0]}\\b`, 'i').test(name) ? name : `${brand} ${name}`, hay: fNorm([brand, ...(itsellModels.get(name)?.names || [name])].join(' ')) });
+  const label = new RegExp(`^${brand.split(' ')[0]}\\b`, 'i').test(name) ? name : `${brand} ${name}`;
+  const names = new Set([name, label, ...(itsellModels.get(name)?.names || [])]);
+  const aliases = new Set();
+  for (const alias of names) {
+    const key = compactModel(alias);
+    const brandKey = compactModel(brand);
+    aliases.add(key);
+    if (key.startsWith(brandKey)) aliases.add(key.slice(brandKey.length));
+    else aliases.add(brandKey + key);
+    const galaxy = key.replace(/^(?:samsung)?galaxy/, '');
+    if (galaxy !== key) { aliases.add(galaxy); aliases.add('samsung' + galaxy); }
+  }
+  FINDER_MODELS.push({ brand, name, label, aliases: [...aliases].filter(Boolean) });
 })));
 
 function finderSearch(q) {
-  const toks = fNorm(q).split(' ').filter(Boolean);
-  if (!toks.length) return [];
-  const out = [];
-  for (const m of FINDER_MODELS) {
-    if (!toks.every((t) => m.hay.includes(t))) continue;
-    const nm = fNorm(m.name);
-    out.push({ m, rank: nm.startsWith(toks[0]) || m.hay.startsWith(toks[0]) ? 0 : 1 });
+  const query = compactModel(q);
+  if (!query) return [];
+  const matches = new Map();
+  for (const model of FINDER_MODELS) {
+    let rank = Infinity;
+    for (const alias of model.aliases) {
+      if (alias === query) { rank = 0; break; }
+      if (alias.startsWith(query)) rank = Math.min(rank, 1);
+      else if (alias.includes(query)) rank = Math.min(rank, 2);
+    }
+    if (rank < (matches.get(model.label)?.rank ?? Infinity)) matches.set(model.label, { model, rank });
   }
-  return out.sort((a, b) => a.rank - b.rank || a.m.name.length - b.m.name.length).slice(0, 8).map((x) => x.m);
+  return [...matches.values()].sort((a, b) => a.rank - b.rank || a.model.name.length - b.model.name.length)
+    .slice(0, 8).map(({ model }) => model);
 }
 
 function finderPick(m) {
@@ -3467,12 +3546,30 @@ finderMy();
 registerSaved(byId, cart);
 // Якщо сторінку відкрито одразу на каталозі / оформленні / товарі або в кошику є чохли itsPrint — чекаємо повний каталог
 if (!printDone && (prettyCatalogPath() || /^\/(checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
-initCustomCase({
+const customCase = initCustomCase({
   $, $$, esc, money, byId, finderSearch,
+  goToEditor: () => {
+    $('#cartD').close();
+    navigate('custom');
+  },
+  replaceDesign: (oldId, id) => {
+    const previous = cart;
+    if (!cart.some((item) => item.id === oldId)) throw new Error('Design removed from cart');
+    cart = cart.map((item) => item.id === oldId ? { ...item, id } : item);
+    try { save(); } catch (e) { cart = previous; throw e; }
+    byId.delete(oldId);
+  },
+  finishEdit: (source) => {
+    if (source === 'checkout') navigate('checkout');
+    else {
+      drawCart();
+      $('#cartD').showModal();
+    }
+  },
   addToCart: (id) => {
     cart.push({ id, qty: 1 });
+    try { save(); } catch (e) { cart.pop(); throw e; }
     hit('cart', byId.get(id)?.u);
-    save();
     drawCart();
     $('#cartD').showModal();
   }

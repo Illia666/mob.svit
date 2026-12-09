@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap&subset=cyrillic">
-  <link rel="stylesheet" href="assets/css/style.css?v=endorphone-cases">
+  <link rel="stylesheet" href="assets/css/style.css?v=shopping-flow">
 </head>
 <body>
 <a class="skip" href="#main">Перейти до вмісту</a>
@@ -297,7 +297,7 @@
           <input id="cuZoom" type="range" min="50" max="400" value="100">
           <button type="button" class="link-btn" id="cuReset">Скинути</button>
         </div>
-        <p class="cu-hint" id="cuHint" hidden>Перетягуйте фото пальцем або мишею, колесом чи повзунком змінюйте масштаб.</p>
+        <p class="cu-hint" id="cuHint" hidden>Перетягуйте фото пальцем або мишею, змінюйте масштаб двома пальцями, колесом або повзунком.</p>
         <p class="cu-hint">Розташування камер на макеті орієнтовне.</p>
       </div>
 
@@ -318,7 +318,7 @@
             <button type="button" class="buy" id="cuPick">Завантажити зображення</button>
             <button type="button" class="link-btn" id="cuRemove" hidden>Прибрати</button>
           </div>
-          <p class="cu-note" id="cuNote">Формати JPG, PNG, WebP. Розмір — не менше 1024×768.</p>
+          <p class="cu-note" id="cuNote" role="status">Формати JPG, PNG, WebP. Розмір — не менше 1024×768.</p>
         </div>
 
         <div class="cu-block">
@@ -332,7 +332,8 @@
         <div class="cu-buy">
           <div class="cu-price"><span>Ціна</span><b id="cuPrice"></b></div>
           <button type="button" class="buy" id="cuAdd" disabled>Додати в кошик</button>
-          <p class="cu-why" id="cuWhy"></p>
+          <button type="button" class="link-btn" id="cuCancelEdit" hidden>Скасувати редагування</button>
+          <p class="cu-why" id="cuWhy" role="status"></p>
         </div>
 
         <ul class="cu-facts" id="cuFacts"></ul>
@@ -378,7 +379,7 @@
           <div class="co-ctl"><select id="oPay" name="payment"><option>Післяплата</option></select></div></div>
 
         <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <div class="co-submit"><span></span><div><button class="buy" id="orderBtn" type="submit">Оформити замовлення</button><p id="msg" role="status"></p></div></div>
+        <div class="co-submit"><span></span><div><p class="co-submit-total">До сплати за товари <b id="coSubmitTotal"></b></p><button class="buy" id="orderBtn" type="submit">Оформити замовлення</button><p id="msg" role="status"></p></div></div>
       </form>
       <aside class="co-sum" id="coSum" aria-label="Ваше замовлення">
         <h2>Ваше замовлення</h2>
@@ -392,7 +393,7 @@
         </div>
       </aside>
     </div>
-    <div id="coDone" class="co-done" hidden></div>
+    <div id="coDone" class="co-done" tabindex="-1" hidden></div>
   </section>
 </main>
 
@@ -468,6 +469,6 @@
 </dialog>
 
 <script src="assets/js/catalog/models_data.js"></script>
-<script src="assets/js/app.js?v=model-paths" type="module"></script>
+<script src="assets/js/app.js?v=shopping-flow" type="module"></script>
 </body>
 </html>

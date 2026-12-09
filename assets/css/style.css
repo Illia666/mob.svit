@@ -5049,3 +5049,13 @@ dialog[open] {
 
 .card:not(.sk) .sws.materials {height:auto;flex-wrap:wrap;overflow:visible;}
 .card .sws.materials .sw.txt {max-width:none;}
+
+.sum-line .design-edit { grid-column: 2; justify-self: start; }
+.line-name .design-edit { display: block; }
+.design-edit { min-height: 44px; text-align: left; }
+.co-submit-total { margin: 0 0 8px; }
+@media (max-width: 560px) {
+  .co-form .co-ctl input, .co-form .co-ctl select, .co-form .co-ctl textarea { font-size: 16px; }
+  #checkoutView .ac-list li[data-i] { min-height: 44px; align-content: center; }
+  #checkoutView .co-submit .buy { min-height: 48px; width: 100%; }
+}

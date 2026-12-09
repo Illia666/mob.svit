@@ -28,18 +28,19 @@ const db = () => dbp || (dbp = new Promise((res) => {
     r.onupgradeneeded = () => r.result.createObjectStore('d');
     r.onsuccess = () => res(r.result);
     r.onerror = () => res(null);
+    r.onblocked = () => res(null);
   } catch { res(null); }
 }));
 async function idbPut(id, val) {
-  mem.set(id, val);
   const d = await db();
-  if (!d) return;
-  await new Promise((res) => {
+  if (!d) return false;
+  return new Promise((res) => {
     try {
       const t = d.transaction('d', 'readwrite');
       t.objectStore('d').put(val, id);
-      t.oncomplete = res; t.onerror = res; t.onabort = res;
-    } catch { res(); }
+      t.oncomplete = () => { mem.set(id, val); res(true); };
+      t.onabort = () => res(false);
+    } catch { res(false); }
   });
 }
 async function idbGet(id) {
@@ -68,7 +69,7 @@ async function idbDel(id) {
 }
 const readMeta = () => { try { return JSON.parse(localStorage.getItem(META_KEY) || '{}') || {}; } catch { return {}; } };
 const writeMeta = (m) => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); return true; } catch { return false; } };
-const toProduct = (id, m) => ({ id, u: m.u, name: m.u, sku: 'CUSTOM', price: m.price, img: m.thumb, available: true, custom: true });
+const toProduct = (id, m) => ({ id, u: m.u, name: m.u, sku: 'CUSTOM', price: m.price, img: m.thumb, available: true, custom: true, editable: !!m.layout });
 
 /** Повертає збережені макети в byId (щоб кошик їх не відфільтрував) і чистить сміття. */
 export function registerSaved(byId, cart) {
@@ -199,7 +200,7 @@ function cameraKind(label){
 
 /* ---------------- інтерфейс конструктора ---------------- */
 export function initCustomCase(ctx) {
-  const { $, esc, money, byId, finderSearch, addToCart } = ctx;
+  const { $, esc, money, byId, finderSearch, addToCart, replaceDesign, goToEditor, finishEdit } = ctx;
   const cv = $('#cuCanvas');
   if (!cv) return;
   const g = cv.getContext('2d');
@@ -213,6 +214,11 @@ export function initCustomCase(ctx) {
     bg: '#ffffff',
     mat: CUSTOM_CASE.materials[0].id
   };
+  let editing = null;
+  let draft = null;
+  let saving = false;
+  let loading = false;
+  let loadId = 0;
   const matOf = (id) => CUSTOM_CASE.materials.find((m) => m.id === id) || CUSTOM_CASE.materials[0];
 
   /* --- малювання --- */
@@ -290,6 +296,7 @@ export function initCustomCase(ctx) {
       break;
     }
   }
+  const uploadHint = `Формати JPG, PNG, WebP. Розмір — не менше ${CUSTOM_CASE.minW}×${CUSTOM_CASE.minH}.`;
   function sync() {
     updateCameraNote();
     draw();
@@ -307,8 +314,13 @@ export function initCustomCase(ctx) {
     const q = quality();
     const note = $('#cuNote');
     if (q) { note.textContent = `${S.fileName ? S.fileName + ' · ' : ''}${S.nw}×${S.nh}. ${q.t}`; note.className = 'cu-note ' + (q.ok ? 'ok' : 'warn'); }
-    const need = !S.model ? 'Оберіть модель телефону' : !S.img ? 'Завантажте зображення' : '';
-    $('#cuAdd').disabled = !!need;
+    else setNote(uploadHint);
+    $('#cuColor').value = S.bg;
+    $('#cuAdd').textContent = editing ? 'Зберегти зміни' : 'Додати в кошик';
+    $('#cuCancelEdit').hidden = !editing;
+    $('#cuCancelEdit').disabled = saving;
+    const need = loading ? 'Завантажую зображення…' : !S.model ? 'Оберіть модель телефону' : !S.img ? 'Завантажте зображення' : '';
+    $('#cuAdd').disabled = saving || !!need;
     $('#cuWhy').textContent = need;
   }
 
@@ -316,34 +328,49 @@ export function initCustomCase(ctx) {
   function setNote(t, cls = '') { const n = $('#cuNote'); n.textContent = t; n.className = 'cu-note ' + cls; }
   async function loadFile(file) {
     if (!file) return;
-    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) return setNote('Підтримуються лише JPG, PNG та WebP.', 'warn');
-    if (file.size > MAX_FILE) return setNote('Файл завеликий — максимум 25 МБ.', 'warn');
-    setNote('Завантажую…');
-    let bmp;
-    try { bmp = await createImageBitmap(file); } catch { return setNote('Не вдалося відкрити це зображення. Спробуйте інший файл.', 'warn'); }
-    const { minW, minH } = CUSTOM_CASE;
-    const big = Math.max(bmp.width, bmp.height), small = Math.min(bmp.width, bmp.height);
-    if (big < Math.max(minW, minH) || small < Math.min(minW, minH)) {
-      const bw = bmp.width, bh = bmp.height;
-      bmp.close?.();
-      return setNote(`Зображення замале: ${bw}×${bh}. Потрібно не менше ${minW}×${minH}.`, 'warn');
-    }
-    const k = Math.min(1, MAX_SRC / big);
-    const c = document.createElement('canvas');
-    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    const cc = c.getContext('2d');
-    cc.fillStyle = '#fff'; cc.fillRect(0, 0, c.width, c.height);   // прозорі PNG — на білому
-    cc.imageSmoothingQuality = 'high';
-    cc.drawImage(bmp, 0, 0, c.width, c.height);
-    bmp.close?.();
-    S.img = c; S.nw = c.width; S.nh = c.height;
-    S.fileName = file.name.length > 28 ? file.name.slice(0, 25) + '…' : file.name;
-    S.z = 1; S.ox = 0; S.oy = 0;
+    const request = ++loadId;
+    loading = true;
     sync();
+    let bmp;
+    let error;
+    try {
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type) &&
+          (file.type || !/\.(jpe?g|png|webp)$/i.test(file.name))) {
+        error = 'Підтримуються лише JPG, PNG та WebP.';
+        return;
+      }
+      if (file.size > MAX_FILE) { error = 'Файл завеликий — максимум 25 МБ.'; return; }
+      bmp = await createImageBitmap(file);
+      if (request !== loadId) return;
+      const { minW, minH } = CUSTOM_CASE;
+      const big = Math.max(bmp.width, bmp.height), small = Math.min(bmp.width, bmp.height);
+      if (big < Math.max(minW, minH) || small < Math.min(minW, minH)) {
+        error = `Зображення замале: ${bmp.width}×${bmp.height}. Потрібно не менше ${minW}×${minH}.`;
+        return;
+      }
+      const k = Math.min(1, MAX_SRC / big);
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const cc = c.getContext('2d');
+      cc.imageSmoothingQuality = 'high';
+      cc.drawImage(bmp, 0, 0, c.width, c.height);
+      S.img = c; S.nw = c.width; S.nh = c.height;
+      S.fileName = file.name.length > 28 ? file.name.slice(0, 25) + '…' : file.name;
+      S.z = 1; S.ox = 0; S.oy = 0;
+    } catch {
+      error = 'Не вдалося відкрити це зображення. Спробуйте інший файл.';
+    } finally {
+      bmp?.close();
+      if (request === loadId) {
+        loading = false;
+        sync();
+        if (error) setNote(error, 'warn');
+      }
+    }
   }
   $('#cuPick').addEventListener('click', () => $('#cuFile').click());
   $('#cuFile').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
-  $('#cuRemove').addEventListener('click', () => { S.img = null; S.nw = S.nh = 0; S.fileName = ''; setNote(`Формати JPG, PNG, WebP. Розмір — не менше ${CUSTOM_CASE.minW}×${CUSTOM_CASE.minH}.`); sync(); });
+  $('#cuRemove').addEventListener('click', () => { ++loadId; loading = false; S.img = null; S.nw = S.nh = 0; S.fileName = ''; sync(); });
 
   const stage = $('#cuStage');
   ['dragenter', 'dragover'].forEach((t) => stage.addEventListener(t, (e) => { e.preventDefault(); stage.classList.add('drag'); }));
@@ -356,7 +383,7 @@ export function initCustomCase(ctx) {
   let pinch0 = 0, z0 = 1;
   const unit = () => W / cv.clientWidth;
   cv.addEventListener('pointerdown', (e) => {
-    if (!S.img) return;
+    if (!S.img || ptr.size >= 2) return;
     cv.setPointerCapture(e.pointerId);
     ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = S.z; }
@@ -378,6 +405,7 @@ export function initCustomCase(ctx) {
   const up = (e) => { ptr.delete(e.pointerId); pinch0 = 0; };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
+  cv.addEventListener('lostpointercapture', up);
   cv.addEventListener('wheel', (e) => {
     if (!S.img) return;
     e.preventDefault();
@@ -439,10 +467,17 @@ export function initCustomCase(ctx) {
     if (!e.target.closest('#cuChange')) return;
     S.model = ''; $('.cu-model').hidden = false; sync(); inp.focus();
   });
-  try {                                              // якщо клієнт уже вибирав свій телефон на головній — підставляємо
-    const my = JSON.parse(localStorage.getItem('myPhone') || 'null');
-    if (my && my.label) { S.model = my.label; $('.cu-model').hidden = true; }
-  } catch { /* ignore */ }
+  function useSelectedModel() {
+    if (S.model || editing) return;
+    try {
+      const my = JSON.parse(localStorage.getItem('myPhone') || 'null');
+      if (my?.label) {
+        S.model = my.label;
+        $('.cu-model').hidden = true;
+        sync();
+      }
+    } catch { /* ignore */ }
+  }
 
   /* --- умови --- */
   $('#cuFacts').innerHTML = [
@@ -452,32 +487,98 @@ export function initCustomCase(ctx) {
     ['Матеріал', CUSTOM_CASE.materials.map((m) => m.name).join(', ')]
   ].map(([k, v]) => `<li><b>${esc(k)}</b> — ${esc(v)}</li>`).join('');
 
-  /* --- додати в кошик --- */
-  $('#cuAdd').addEventListener('click', async () => {
-    if (!S.model || !S.img) return;
-    const btn = $('#cuAdd');
-    btn.disabled = true;
-    const id = 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    const toURL = (w, h, type, q, overlay) => {
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      paint(c.getContext('2d'), w / W, overlay);
-      return c.toDataURL(type, q);
-    };
-    const preview = toURL(PRINT_W, PRINT_H, 'image/jpeg', 0.92, false);       // готовий до друку макет
-    const thumb = toURL(150, 300, 'image/jpeg', 0.75, true);                  // мініатюра для кошика
-    const o = document.createElement('canvas'); o.width = S.nw; o.height = S.nh;
-    o.getContext('2d').drawImage(S.img, 0, 0);
-    const original = o.toDataURL('image/jpeg', 0.92);
-    const mat = matOf(S.mat);
-    const meta = readMeta();
-    meta[id] = { u: `Чохол зі своїм дизайном — ${S.model} (${mat.name})`, price: mat.price, thumb, model: S.model, material: mat.name, color: S.bg };
-    writeMeta(meta);
-    await idbPut(id, { preview: preview.split(',')[1], original: original.split(',')[1] });
-    byId.set(id, toProduct(id, meta[id]));
-    addToCart(id);
-    btn.disabled = false;
+  function closeEditor() {
+    const { source } = editing;
+    editing = null;
+    ++loadId;
+    loading = false;
+    Object.assign(S, draft);
+    draft = null;
+    $('.cu-model').hidden = !!S.model;
     sync();
+    finishEdit(source);
+  }
+
+  async function openDesign(id, source) {
+    if (saving) return false;
+    const meta = readMeta()[id];
+    const full = await idbGet(id);
+    if (!meta?.layout || !full?.source) return false;
+    try {
+      const img = await createImageBitmap(full.source);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      img.close();
+      if (!editing) draft = { ...S };
+      editing = { id, source };
+      ++loadId;
+      loading = false;
+      Object.assign(S, meta.layout, {
+        model: meta.model, bg: meta.color, img: canvas, nw: canvas.width, nh: canvas.height
+      });
+      inp.value = ''; hits = []; sel = -1; drawList();
+      $('.cu-model').hidden = true;
+      sync();
+      goToEditor();
+      return true;
+    } catch { return false; }
+  }
+
+  $('#cuCancelEdit').addEventListener('click', closeEditor);
+  $('#cuAdd').addEventListener('click', async () => {
+    if (!S.model || !S.img || loading || saving) return;
+    saving = true;
+    sync();
+    const id = 'custom-' + crypto.randomUUID();
+    try {
+      const toURL = (w, h, q, overlay) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        paint(canvas.getContext('2d'), w / W, overlay);
+        return canvas.toDataURL('image/jpeg', q);
+      };
+      const preview = toURL(PRINT_W, PRINT_H, 0.92, false);
+      const thumb = toURL(150, 300, 0.75, true);
+      const originalCanvas = document.createElement('canvas');
+      originalCanvas.width = S.nw;
+      originalCanvas.height = S.nh;
+      const originalContext = originalCanvas.getContext('2d');
+      originalContext.fillStyle = '#fff';
+      originalContext.fillRect(0, 0, S.nw, S.nh);
+      originalContext.drawImage(S.img, 0, 0);
+      const original = originalCanvas.toDataURL('image/jpeg', 0.92);
+      const mat = matOf(S.mat);
+      const { z, ox, oy, mat: materialId, fileName } = S;
+      const item = {
+        u: `Чохол зі своїм дизайном — ${S.model} (${mat.name})`,
+        price: mat.price, thumb, model: S.model, material: mat.name, color: S.bg,
+        layout: { z, ox, oy, mat: materialId, fileName }
+      };
+      const source = await new Promise((resolve) => S.img.toBlob(resolve, 'image/png'));
+      if (!source || !await idbPut(id, { preview: preview.split(',')[1], original: original.split(',')[1], source })) {
+        throw new Error('Design storage unavailable');
+      }
+      if (!writeMeta({ ...readMeta(), [id]: item })) throw new Error('Design metadata unavailable');
+      byId.set(id, toProduct(id, item));
+      if (editing) {
+        replaceDesign(editing.id, id);
+        forgetDesigns([editing.id]);
+        closeEditor();
+      } else addToCart(id);
+    } catch {
+      byId.delete(id);
+      forgetDesigns([id]);
+      setNote('Не вдалося зберегти макет. Спробуйте ще раз.', 'warn');
+      return;
+    } finally {
+      saving = false;
+      $('#cuCancelEdit').disabled = false;
+      $('#cuAdd').disabled = loading || !S.model || !S.img;
+    }
   });
 
   sync();
+  return { openDesign, useSelectedModel };
 }
