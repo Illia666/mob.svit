@@ -1,3 +1,4 @@
+import { installItsellModels } from './catalog/itsell-models.js';
 import { readBanners } from './catalog/banner-list.js';
 import { POSTERS, SIDEBAR, BRAND_STRIP, OTHER_BRANDS, NEW_DAYS, ARRIVAL_DAYS, BUNDLE_DISCOUNT, PROMO_3FOR2, SHOP, INFO, ORDER_ENDPOINT, NOVA_POSHTA_KEY } from './config.js';
 import { initCustomCase, registerSaved, getDesigns, forgetDesigns } from './custom-case.js';
@@ -371,6 +372,8 @@ if (DB.endorphoneModels?.length) {
   const added = DB.endorphoneModels.filter(model => !existing.has(key(model)));
   if (added.length) groups.push({ title: 'ДОДАТКОВІ МОДЕЛІ', models: added.sort((a, b) => a.localeCompare(b, 'uk')) });
 }
+
+const itsellModels = installItsellModels(window.MODELS_MENU ||= {}, DB.categories);
 
 /* ====================================================================
    Індекси
@@ -909,6 +912,23 @@ function applyFacets(base) {
 }
 
 function modelProducts(base, raw) {
+  const entry = itsellModels.get(raw);
+  if (entry && !entry.existing) {
+    // Use the supplier's compatibility category even when a product title is abbreviated.
+    const brands = entry.brand === 'Huawei / Honor' ? ['huawei', 'honor'] : [entry.brand.toLowerCase()];
+    const brand = entry.brand === 'Huawei / Honor' ? 'Huawei' : entry.brand;
+    const branches = [...entry.names].flatMap(name => {
+      const qualified = /^(?:huawei|honor)\s/i.test(name) || name.toLowerCase().startsWith(brand.toLowerCase() + ' ')
+        ? name : brand + ' ' + name;
+      return parseModel(qualified).branches.map(branch => ({ ...branch, s: [] }));
+    });
+    return base.filter(product => {
+      if (entry.ids.has(product.category)) return true;
+      const targetWords = target(product);
+      if (!brands.some(brand => targetWords.includes(brand))) return false;
+      return branches.some(branch => matchesBranch(targetWords, branch, true));
+    });
+  }
   const m = parseModel(raw);
   const branches = m.branches || [m];
   const pre = base.filter((p) => branches.some((b) => {
@@ -916,7 +936,10 @@ function modelProducts(base, raw) {
     return (b.key && p.s.includes(b.key)) || (last && p.s.includes(last)) || (b.num && p.s.includes(b.num));
   }));
   const strictRes = pre.filter((p) => matchesModel(p, m, true));
-  return strictRes.length ? strictRes : pre.filter((p) => matchesModel(p, m, false));
+  const matched = strictRes.length ? strictRes : pre.filter((p) => matchesModel(p, m, false));
+  if (!entry?.ids.size) return matched;
+  const selected = new Set(matched);
+  return base.filter(product => selected.has(product) || entry.ids.has(product.category));
 }
 
 /* ====================================================================
@@ -1814,7 +1837,7 @@ function renderMegaMenu() {
   const LONG_GROUP = 12; // від цієї кількості моделей серія може текти в кілька колонок
   let sections = getMenuSections(brand).map((sec) => {
     let models = [...(sec.models || [])];
-    if (filterQ) models = models.filter((m) => m.toLowerCase().includes(filterQ));
+    if (filterQ) models = models.filter(m => [...(itsellModels.get(m)?.names || [m])].some(name => name.toLowerCase().includes(filterQ)));
     if (st.menuSort === 'alpha') models.sort((a, b) => a.localeCompare(b, 'uk'));
     return { title: sec.title, models };
   }).filter((sec) => sec.models.length);
@@ -3229,7 +3252,7 @@ const MY_KEY = 'myPhone';
 const fNorm = (x) => String(x).toLowerCase().replace(/[’'"”″]/g, '').replace(/\s+/g, ' ').trim();
 const FINDER_MODELS = [];
 Object.entries(MENU).forEach(([brand, groups]) => groups.forEach((gr) => gr.models.forEach((name) => {
-  FINDER_MODELS.push({ brand, name, label: new RegExp(`^${brand.split(' ')[0]}\\b`, 'i').test(name) ? name : `${brand} ${name}`, hay: fNorm(`${brand} ${name}`) });
+  FINDER_MODELS.push({ brand, name, label: new RegExp(`^${brand.split(' ')[0]}\\b`, 'i').test(name) ? name : `${brand} ${name}`, hay: fNorm([brand, ...(itsellModels.get(name)?.names || [name])].join(' ')) });
 })));
 
 function finderSearch(q) {
