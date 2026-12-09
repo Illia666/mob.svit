@@ -1391,7 +1391,7 @@ const here = () => {
   let p = location.pathname;
   if (p + '/' === BASE) return '/';
   if (p.startsWith(BASE)) p = p.slice(BASE.length - 1);
-  return p || '/';
+  return p.replace(/(.)\/$/, '$1') || '/';
 };
 if (location.hash.startsWith('#/')) history.replaceState(null, '', urlFor(location.hash.slice(1)));
 // Persist catalog selection in the URL, including menu regex filters.
