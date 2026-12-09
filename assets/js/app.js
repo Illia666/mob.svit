@@ -1401,7 +1401,7 @@ const modelSlugify = (value) => String(value).normalize('NFKC').toLowerCase()
   .replace(/\(\s*\d+[.,]\d+(?:\s*\/\s*\d+[.,]\d+)?\s*["”'′″]*\s*\)/g, '')
   .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
 const modelBySlug = new Map(), slugByModel = new Map();
-const reservedPaths = new Set(['catalog','checkout','custom','custom-case','favorites','cart','power-bank','p']);
+const reservedPaths = new Set(['catalog','checkout','custom','custom-case','favorites','cart','power-bank','p', 'assets', 'data', 'admin', 'scripts']);
 for (const [brand, groups] of Object.entries(window.MODELS_MENU || {})) {
   for (const group of groups) for (const name of group.models || []) {
     if (slugByModel.has(name)) continue;
@@ -1411,14 +1411,25 @@ for (const [brand, groups] of Object.entries(window.MODELS_MENU || {})) {
     if (slug) { modelBySlug.set(slug, name); slugByModel.set(name, slug); }
   }
 }
-function prettyCatalogPath(path = here()) {
-  if (path === '/catalog' || path === '/favorites' || path === '/power-bank') return true;
-  const parts = path.slice(1).split('/');
-  try { return modelBySlug.has(decodeURIComponent(parts[0])) && (parts.length === 1 || (parts.length === 2 && ['cases','glass','film','cables','other'].includes(parts[1]))); } catch (_) { return false; }
-}
+const modelTypes = ['cases', 'glass', 'film', 'cables', 'other'];
+const modelPath = (slug) => '/models/' + encodeURIComponent([...slug][0]) + '/' + encodeURIComponent(slug);
 function modelRouteParts(path) {
   const parts = path.slice(1).split('/');
-  try { return { model: modelBySlug.get(decodeURIComponent(parts[0])), type: parts[1] || '' }; } catch (_) { return {}; }
+  const grouped = parts[0] === 'models' && parts.length >= 3;
+  const [encodedSlug, suffix, extra] = grouped ? parts.slice(2) : parts;
+  try {
+    const slug = decodeURIComponent(encodedSlug);
+    const model = modelBySlug.get(slug);
+    if (!model || extra !== undefined || (grouped && decodeURIComponent(parts[1]) !== [...slug][0])) return {};
+    const type = suffix === 'index.html' ? '' : suffix || '';
+    if (type && !modelTypes.includes(type)) return {};
+    return { model, type, canonicalPath: modelPath(slug) + (type ? '/' + type : '/') };
+  } catch (_) {
+    return {};
+  }
+}
+function prettyCatalogPath(path = here()) {
+  return ['/catalog', '/favorites', '/power-bank'].includes(path) || Boolean(modelRouteParts(path).model);
 }
 function isPowerBankFilter(f) {
   return f && !f.cats && !f.scope && !f.brand && [].concat(f.re || []).length === 1 && [].concat(f.re)[0].source === 'power.?bank|повербанк|павербанк' && [].concat(f.re)[0].flags === 'i';
@@ -1435,8 +1446,8 @@ function catalogRoute() {
   let path = '/catalog';
   if (st.special === 'favorites') { path = '/favorites'; params.delete('special'); }
   else if (slugByModel.has(st.exactModel)) {
-    path = '/' + encodeURIComponent(slugByModel.get(st.exactModel)); params.delete('exactModel');
-    if (['cases','glass','film','cables','other'].includes(st.type)) { path += '/' + st.type; params.delete('type'); }
+    path = modelPath(slugByModel.get(st.exactModel)) + '/'; params.delete('exactModel');
+    if (modelTypes.includes(st.type)) { path += st.type; params.delete('type'); }
   } else if (isPowerBankFilter(st.f)) { path = '/power-bank'; params.delete('filter'); if (st.title === 'Power Bank') params.delete('title'); }
   return path + (params.size ? '?' + params.toString() : '');
 }
@@ -1445,7 +1456,7 @@ function restoreCatalog() {
   clearFilters();
   for (const key of catalogKeys) st[key] = params.get(key) || '';
   const pretty = modelRouteParts(here());
-  if (pretty.model) { st.exactModel = pretty.model; st.type = pretty.type; }
+  if (pretty.model) { st.exactModel = pretty.model; st.type = pretty.type || st.type; }
   if (here() === '/favorites') st.special = 'favorites';
   st.stock = params.get('stock') !== '0';
   st.page = Math.max(1, Math.min(10000, parseInt(params.get('page'),10) || 1));
@@ -1469,6 +1480,10 @@ const HOME_TITLE = 'Mobil Svit — аксесуари для смартфоні�
 const pageTitle = () => (st.view === 'catalog' ? `${$('#viewTitle').textContent} — Mobil Svit` : st.view === 'checkout' ? 'Оформлення замовлення — Mobil Svit' : st.view === 'custom' ? 'Свій дизайн чохлів — Mobil Svit' : HOME_TITLE);
 function route() {
   if (skipRoute) { skipRoute = false; return; }
+  const { canonicalPath } = modelRouteParts(here());
+  if (canonicalPath && location.pathname !== urlFor(canonicalPath)) {
+    history.replaceState(history.state, '', urlFor(canonicalPath) + location.search + location.hash);
+  }
   const pm = here().match(/^\/p\/([^/?]+)/);
   const prod = pm && byId.get(decodeURIComponent(pm[1]));
   if (prod) {

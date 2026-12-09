@@ -1,4 +1,4 @@
-// Створює сторінки моделей (<slug>/index.html) та sitemap.xml
+// Створює сторінки моделей (models/<літера>/<slug>/index.html) та sitemap.xml
 import fs from 'node:fs';
 import vm from 'node:vm';
 
@@ -28,7 +28,8 @@ for (const [brand, groups] of Object.entries(ctx.window.MODELS_MENU || {})) {
     if (!slug) continue;
     used.add(slug);
 
-    const url = `${SITE}/${encodeURIComponent(slug)}/`;
+    const dir = `models/${[...slug][0]}/${slug}`;
+    const url = `${SITE}/models/${encodeURIComponent([...slug][0])}/${encodeURIComponent(slug)}/`;
     const title = esc(`Чохли та скло для ${label} — Mobil Svit`);
     const desc = esc(`Аксесуари для ${label}: чохли, захисне скло, плівки. Доставка по Україні.`);
     const html = template
@@ -37,8 +38,8 @@ for (const [brand, groups] of Object.entries(ctx.window.MODELS_MENU || {})) {
       .replace(/(<link rel="canonical" href=")[^"]*/, (m, a) => a + url)
       .replace(/(<meta property="og:url" content=")[^"]*/, (m, a) => a + url)
       .replace(/(<meta property="og:title" content=")[^"]*/, (m, a) => a + title);
-    fs.mkdirSync(slug, { recursive: true });
-    fs.writeFileSync(`${slug}/index.html`, html);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(`${dir}/index.html`, html);
     urls.push(url);
   }
 }
