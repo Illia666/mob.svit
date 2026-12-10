@@ -164,10 +164,10 @@ function writeData(categories, products, dir = 'data') {
   console.log(prev ? `Нових товарів: ${fresh}, повернулись у наявність: ${restocked}, подешевшало: ${onSale}` : 'Перший запуск: історії ще немає');
   // Чохли itsPrint (понад 80% каталогу) лежать окремо: сайт підвантажує їх у фоні, після першого показу.
   // У основному наборі лишаються всі інші товари + свіжі itsPrint (щоб «Новинки» були одразу).
-  const isPrint = (r) => /itsprint/i.test(r[1] || '') || /^itsprint$/i.test(r[2] || '');
+  const isPrint = (r) => /itsprint/i.test(r[1] || '') || /^(itsprint|endorphone)$/i.test(r[2] || '');
   const recent = (r) => (r[9] && TODAY - r[9] <= RECENT_DAYS) || (r[10] && TODAY - r[10] <= RECENT_DAYS);
   const core = [], rest = [];
-  rows.forEach((r) => (!isPrint(r) || recent(r) ? core : rest).push(r));
+  rows.forEach((r) => (!isPrint(r) || (recent(r) && !/^endorphone$/i.test(r[2])) ? core : rest).push(r));
 
   // Підсумки для товарів, яких ще немає на сторінці: у наявності за категоріями / брендами
   const summary = { ownA: {}, brand: {}, catBrand: {} };

@@ -11,6 +11,9 @@ const ctx = { window: {} };
 runInNewContext(fs.readFileSync('assets/js/catalog/models_data.js', 'utf8'), ctx);
 const manifest = JSON.parse(fs.readFileSync('data/index.json', 'utf8'));
 const edits = JSON.parse(fs.readFileSync('store-editor.json', 'utf8'));
+const app = fs.readFileSync('assets/js/app.js', 'utf8');
+const toUk = runInNewContext(app.slice(app.search(/(const|let) RU_UK/), app.indexOf('const ukLabel')) + ';toUk');
+const productSlug = runInNewContext(app.slice(app.indexOf('const TR = {'), app.indexOf('const productHash')) + ';slugify');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const slugify = (s) => String(s).normalize('NFKC').toLowerCase()
   .replace(/\(\s*\d+[.,]\d+(?:\s*\/\s*\d+[.,]\d+)?\s*["”'′″]*\s*\)/g, '')
@@ -85,6 +88,39 @@ for (const file of [...manifest.parts, ...(manifest.printParts || [])]) {
   for (const row of JSON.parse(fs.readFileSync(`data/${file}`, 'utf8'))) addProduct(row);
 }
 for (const row of Object.values(edits.custom || {})) addProduct(row);
+
+// Статичні сторінки товарів: найновіші в наявності (без масових принтів)
+const PRODUCT_PAGES = 500;
+const fresh = manifest.parts.flatMap(file => JSON.parse(fs.readFileSync(`data/${file}`, 'utf8')))
+  .filter(r => r[8] === 1 && r[7] && /^[\w-]+$/.test(r[0]) && !/^(itsprint|endorphone)$/i.test(r[2])
+    && !edits.products?.[r[0]]?.hidden)
+  .sort((a, b) => (b[9] || 0) - (a[9] || 0)).slice(0, PRODUCT_PAGES);
+fs.rmSync('p', { recursive: true, force: true });
+const productUrls = fresh.map(r => {
+  const name = edits.products?.[r[0]]?.name || toUk(r[1]);
+  const path = `p/${r[0]}/${productSlug(name)}/`;
+  const url = `${site}/${path}`;
+  const image = esc(new URL(edits.products?.[r[0]]?.image || r[7], manifest.imgBase).href);
+  const title = esc(`${name} — купити в Mobil Svit`);
+  const desc = esc(`${name}. Доставка по Україні Новою поштою та Укрпоштою.`);
+  const preview = `<section id="productPreview" class="model-preview"><h1>${esc(name)}</h1><img src="${image}" alt="${esc(name)}" width="300" height="300"></section>
+  <script>(() => { const me = document.getElementById('productPreview');
+    const views = ['home', 'catalogView', 'customView', 'checkoutView'].map(i => document.getElementById(i));
+    new MutationObserver(() => { if (views.some(v => v && !v.hidden)) me.hidden = true; })
+      .observe(document.getElementById('main'), { attributes: true, subtree: true, attributeFilter: ['hidden'] }); })();</script>`;
+  const html = template
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*/, (_, a) => a + desc)
+    .replace(/(<link rel="canonical" href=")[^"]*/, (_, a) => a + url)
+    .replace(/(<meta property="og:url" content=")[^"]*/, (_, a) => a + url)
+    .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + title)
+    .replace(/(<meta property="og:image" content=")[^"]*/, (_, a) => a + image)
+    .replace('<section id="home" ', '<section id="home" hidden ')
+    .replace(marker, () => preview);
+  fs.mkdirSync(path, { recursive: true });
+  fs.writeFileSync(`${path}index.html`, html);
+  return url;
+});
 
 function preview(model) {
   const products = [...model.categories].flatMap(id => samples.get(id));
@@ -183,7 +219,7 @@ fs.writeFileSync('models/index.html', `<!doctype html>
 </html>
 `);
 
-const urls = [`${site}/`, `${site}/models/`, ...models.map(model => site + model.path)];
+const urls = [`${site}/`, `${site}/models/`, ...models.map(model => site + model.path), ...productUrls];
 fs.writeFileSync('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   urls.map(url => `  <url><loc>${esc(url)}</loc></url>`).join('\n') + '\n</urlset>\n');
