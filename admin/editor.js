@@ -29,6 +29,7 @@ function loadBanner(){
   $('bannerLink').value = banner.href || '';
   $('bannerButton').value = banner.cta || 'Переглянути каталог';
   $('bannerButton').disabled = !!banner.links?.length && !banner.href;
+  updatePosterPreview();
   $('deleteBanner').disabled = $('slide').value === 'new';
 }
 $('slide').onchange = loadBanner;
@@ -123,6 +124,7 @@ async function json(url){
 }
 async function initSettings(){
   index = await json('../data/index.json');
+  $('importDate').textContent = 'Оновлення відкритого каталогу · '+formatDate(index.updated);
   $('category').replaceChildren(...index.categories.map(c=>new Option(c.name,c.id)));
   $('contacts').replaceChildren();
   for(const [key,title] of Object.entries(contactNames)){
@@ -211,6 +213,15 @@ function renderPage(){
     const prices = state.prices[id] || defaultPrice(row);
     const tr = document.createElement('tr');
     const source = detail.image || row[7];
+    const choice = document.createElement('input');
+    choice.type = 'checkbox';
+    choice.checked = bulkRows.has(id);
+    choice.setAttribute('aria-label','Вибрати '+(detail.name || row[1]));
+    choice.onchange = () => {
+      if(choice.checked) bulkRows.set(id,row); else bulkRows.delete(id);
+      syncSelection();
+    };
+    tr.insertCell().append(choice);
     const photo = tr.insertCell();
     if(source){
       const img = document.createElement('img');
@@ -243,6 +254,7 @@ function renderPage(){
     return tr;
   });
   $('productList').replaceChildren(...lines);
+  syncSelection();
   $('found').textContent = rows.length ? (start+1)+'–'+(start+rows.length)+' із '+matches.length : 'Товарів не знайдено.';
   $('previous').disabled = page === 0;
   $('next').disabled = start + rows.length >= matches.length;
@@ -341,3 +353,99 @@ action('shop','submit',()=>publish(next=>{
   next.info ??= {};
   next.info.delivery={summary:$('deliverySummary').value.trim(),body:base.body.map(([label],i)=>[label,$('delivery-'+i).value.trim()])};
 }));
+
+const bulkRows = new Map();
+function syncSelection(){
+  const visible = matches.slice(page*pageSize,(page+1)*pageSize);
+  const count = visible.filter(row=>bulkRows.has(String(row[0]))).length;
+  $('selectPage').checked = count>0 && count===visible.length;
+  $('selectPage').indeterminate = count>0 && count<visible.length;
+  $('reviewBulk').disabled = !bulkRows.size;
+  $('reviewBulk').textContent = 'Перевірити зміни ('+bulkRows.size+')';
+}
+$('selectPage').onchange = () => {
+  for(const row of matches.slice(page*pageSize,(page+1)*pageSize)){
+    const id=String(row[0]);
+    if($('selectPage').checked) bulkRows.set(id,row); else bulkRows.delete(id);
+  }
+  renderPage();
+};
+$('bulkForm').onsubmit = event => {
+  event.preventDefault();
+  const price=$('bulkPrice').valueAsNumber, old=$('bulkOld').valueAsNumber || 0;
+  if(old && old<=price){$('bulkOld').setCustomValidity('Стара ціна має бути вищою за нову.');$('bulkOld').reportValidity();return;}
+  $('quantity').textContent='Вибрано позицій: '+bulkRows.size;
+  $('reviewRows').replaceChildren();
+  for(const [id,row] of bulkRows){
+    const detail=state.products?.[id] || {};
+    const base=state.prices[id] || defaultPrice(row);
+    const entry=document.createElement('p'), image=detail.image || row[7];
+    if(image){const img=new Image();img.alt='';img.loading='lazy';try{img.src=new URL(image,index.imgBase).href;entry.append(img);}catch{}}
+    entry.append((detail.name || row[1])+' · '+(row[3] || id)+' · '+base.price+' → '+price+' грн · стара ціна: '+(base.oldPrice || '—')+' → '+(old || '—'));
+    $('reviewRows').append(entry);
+  }
+  $('review').showModal();
+};
+$('bulkForm').oninput=()=>$('bulkOld').setCustomValidity('');
+$('cancelBulk').onclick=()=>$('review').close();
+$('applyBulk').onclick=()=>{
+  for(const id of bulkRows.keys()){
+    drafts.set(id,{...drafts.get(id),price:$('bulkPrice').value,oldPrice:$('bulkOld').value});
+  }
+  bulkRows.clear();$('review').close();updateSave();renderPage();
+  $('commitRows').focus();
+};
+
+const formatDate = value=>new Date(value).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'});
+async function repoJson(path,raw=false){
+  const response=await fetch(api+path,{headers:{...headers(),Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}});
+  if(!response.ok) throw Error('GitHub не повернув дані ('+response.status+'). Спробуй ще раз.');
+  return response.json();
+}
+async function stockAt(ref,manifest){
+  const items=new Map();
+  for(const part of [...manifest.parts,...(manifest.printParts || [])]){
+    const rows=await repoJson('/contents/data/'+encodeURIComponent(part)+'?ref='+ref,true);
+    for(const row of rows)items.set(String(row[0]),row[8]===1);
+  }
+  return items;
+}
+function importDifference(before,after){
+  let added=0,unavailable=0,removed=0;
+  for(const id of after.keys())if(!before.has(id))added++;
+  for(const [id,stock] of before){
+    if(!after.has(id))removed++;
+    else if(stock && !after.get(id))unavailable++;
+  }
+  return {added,unavailable,removed};
+}
+$('compareImport').onclick=async()=>{
+  const output=$('importResult');
+  $('compareImport').disabled=true;
+  output.textContent='Завантаження двох версій каталогу…';
+  try{
+    const history=await repoJson('/commits?sha=main&path=data%2Findex.json&per_page=20');
+    let current,previous;
+    for(const commit of history){
+      const manifest=await repoJson('/contents/data/index.json?ref='+commit.sha,true);
+      if(!current && manifest.updated===index.updated)current={ref:commit.sha,manifest};
+      else if(current && manifest.updated!==current.manifest.updated){previous={ref:commit.sha,manifest};break;}
+    }
+    if(!previous)throw Error('Попередню версію для порівняння не знайдено.');
+    const [before,after]=await Promise.all([stockAt(previous.ref,previous.manifest),stockAt(current.ref,current.manifest)]);
+    const result=importDifference(before,after);
+    output.textContent=[formatDate(previous.manifest.updated)+' → '+formatDate(current.manifest.updated),'Додано: '+result.added,'Перейшли у стан «Немає в наявності»: '+result.unavailable,'Вилучено з каталогу: '+result.removed].join('\n');
+  }catch(error){output.textContent=error.message;}finally{$('compareImport').disabled=false;}
+};
+
+function updatePosterPreview(){
+  const frame=$('posterPreview'), banner=readBanners(POSTERS,state)[$('slide').value] || {};
+  const escape=s=>String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const labels=!$('bannerLink').value && banner.links?.length ? banner.links.map(link=>link.label) : [$('bannerButton').value];
+  const src=$('pic').value.trim();
+  const image=/^https:\/\//i.test(src)?'<figure style="--k:0"><img alt="" src="'+escape(src)+'"></figure>':'';
+  frame.style.width=$('device').value+'px';
+  frame.srcdoc='<!doctype html><html lang="uk"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="../assets/css/style.css"><style>body{margin:0}.slider{width:100%;height:330px}.slides{height:100%}</style><div id="slider" class="slider"><div class="slides"><div class="slide on theme-'+escape(banner.theme || 'plum')+'"><div class="slide-copy"><h2>'+escape($('heading').value).replace(/\n/g,'<br>')+'</h2><p>'+escape($('copy').value)+'</p><div class="cta-row">'+labels.map(label=>'<button class="cta">'+escape(label)+'</button>').join('')+'</div></div><div class="slide-mark">'+escape(banner.mark)+'</div><div class="slide-art">'+image+'</div></div></div></div>';
+}
+$('banners').addEventListener('input',updatePosterPreview);
+$('device').onchange=updatePosterPreview;
