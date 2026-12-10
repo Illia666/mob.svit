@@ -14,6 +14,9 @@ const edits = JSON.parse(fs.readFileSync('store-editor.json', 'utf8'));
 const app = fs.readFileSync('assets/js/app.js', 'utf8');
 const toUk = runInNewContext(app.slice(app.search(/(const|let) RU_UK/), app.indexOf('const ukLabel')) + ';toUk');
 const productSlug = runInNewContext(app.slice(app.indexOf('const TR = {'), app.indexOf('const productHash')) + ';slugify');
+// Ціни рахуємо тим самим кодом, що й сайт (принти на ці сторінки не потрапляють)
+const defaultPrice = runInNewContext(fs.readFileSync('assets/js/catalog/store-prices.js', 'utf8')
+  .replace(/^import .*$/gm, '').replace(/^export /gm, '') + ';defaultPrice', { endorphoneVariant: () => null });
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const slugify = (s) => String(s).normalize('NFKC').toLowerCase()
   .replace(/\(\s*\d+[.,]\d+(?:\s*\/\s*\d+[.,]\d+)?\s*["”'′″]*\s*\)/g, '')
@@ -92,7 +95,7 @@ for (const row of Object.values(edits.custom || {})) addProduct(row);
 // Статичні сторінки товарів: найновіші в наявності (без масових принтів)
 const PRODUCT_PAGES = 500;
 const fresh = manifest.parts.flatMap(file => JSON.parse(fs.readFileSync(`data/${file}`, 'utf8')))
-  .filter(r => r[8] === 1 && r[7] && /^[\w-]+$/.test(r[0]) && !/^(itsprint|endorphone)$/i.test(r[2])
+  .filter(r => (edits.products?.[r[0]]?.available ?? r[8] === 1) && r[7] && /^[\w-]+$/.test(r[0]) && !/^(itsprint|endorphone)$/i.test(r[2])
     && !edits.products?.[r[0]]?.hidden)
   .sort((a, b) => (b[9] || 0) - (a[9] || 0)).slice(0, PRODUCT_PAGES);
 fs.rmSync('p', { recursive: true, force: true });
@@ -103,7 +106,15 @@ const productUrls = fresh.map(r => {
   const image = esc(new URL(edits.products?.[r[0]]?.image || r[7], manifest.imgBase).href);
   const title = esc(`${name} — купити в Mobil Svit`);
   const desc = esc(`${name}. Доставка по Україні Новою поштою та Укрпоштою.`);
-  const preview = `<section id="productPreview" class="model-preview"><h1>${esc(name)}</h1><img src="${image}" alt="${esc(name)}" width="300" height="300"></section>
+  const override = edits.prices?.[r[0]];
+  const price = Number.isFinite(override?.price) ? override.price : defaultPrice(r).price;
+  const ld = price > 0 ? `<script type="application/ld+json" id="ldProduct">${JSON.stringify({
+    '@context': 'https://schema.org', '@type': 'Product', name, sku: r[3] || r[0],
+    image: new URL(edits.products?.[r[0]]?.image || r[7], manifest.imgBase).href,
+    ...(r[2] && { brand: { '@type': 'Brand', name: r[2] } }),
+    offers: { '@type': 'Offer', url, price, priceCurrency: 'UAH', availability: 'https://schema.org/InStock' },
+  }).replace(/</g, '\\u003c')}</script>` : '';
+  const preview = `<section id="productPreview" class="model-preview"><h1>${esc(name)}</h1><img src="${image}" alt="${esc(name)}" width="300" height="300">${price > 0 ? `<p><b>${price} грн</b>. В наявності</p>` : ''}</section>
   <script>(() => { const me = document.getElementById('productPreview');
     const views = ['home', 'catalogView', 'customView', 'checkoutView'].map(i => document.getElementById(i));
     new MutationObserver(() => { if (views.some(v => v && !v.hidden)) me.hidden = true; })
@@ -116,7 +127,8 @@ const productUrls = fresh.map(r => {
     .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + title)
     .replace(/(<meta property="og:image" content=")[^"]*/, (_, a) => a + image)
     .replace('<section id="home" ', '<section id="home" hidden ')
-    .replace(marker, () => preview);
+    .replace(marker, () => preview)
+    .replace('</head>', () => ld + '\n</head>');
   fs.mkdirSync(path, { recursive: true });
   fs.writeFileSync(`${path}index.html`, html);
   return url;
