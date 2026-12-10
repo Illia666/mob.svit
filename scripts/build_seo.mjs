@@ -99,6 +99,7 @@ const fresh = manifest.parts.flatMap(file => JSON.parse(fs.readFileSync(`data/${
     && !edits.products?.[r[0]]?.hidden)
   .sort((a, b) => (b[9] || 0) - (a[9] || 0)).slice(0, PRODUCT_PAGES);
 fs.rmSync('p', { recursive: true, force: true });
+const feedItems = [];
 const productUrls = fresh.map(r => {
   const name = edits.products?.[r[0]]?.name || toUk(r[1]);
   const path = `p/${r[0]}/${productSlug(name)}/`;
@@ -114,6 +115,13 @@ const productUrls = fresh.map(r => {
     ...(r[2] && { brand: { '@type': 'Brand', name: r[2] } }),
     offers: { '@type': 'Offer', url, price, priceCurrency: 'UAH', availability: 'https://schema.org/InStock' },
   }).replace(/</g, '\\u003c')}</script>` : '';
+  if (price > 0) feedItems.push({
+    id: r[0], title: [...name].slice(0, 150).join(''),
+    description: edits.products?.[r[0]]?.description || `${name}. Доставка по Україні Новою поштою та Укрпоштою.`,
+    link: url, image_link: new URL(edits.products?.[r[0]]?.image || r[7], manifest.imgBase).href,
+    availability: 'in_stock', price: `${price.toFixed(2)} UAH`, condition: 'new',
+    ...(r[2] ? { brand: r[2] } : { identifier_exists: 'no' }),
+  });
   const preview = `<section id="productPreview" class="model-preview"><h1>${esc(name)}</h1><img src="${image}" alt="${esc(name)}" width="300" height="300">${price > 0 ? `<p><b>${price} грн</b>. В наявності</p>` : ''}</section>
   <script>(() => { const me = document.getElementById('productPreview');
     const views = ['home', 'catalogView', 'customView', 'checkoutView'].map(i => document.getElementById(i));
@@ -236,3 +244,11 @@ fs.writeFileSync('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   urls.map(url => `  <url><loc>${esc(url)}</loc></url>`).join('\n') + '\n</urlset>\n');
 console.log('Сторінок у sitemap:', urls.length);
+
+// Фід для Google Merchant Center (папку data workflow уже комітить)
+fs.writeFileSync('data/merchant.xml', '<?xml version="1.0" encoding="UTF-8"?>\n' +
+  '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>\n' +
+  `<title>Mobil Svit</title><link>${site}/</link><description>Аксесуари для смартфонів</description>\n` +
+  feedItems.map(item => `<item>${Object.entries(item).map(([k, v]) => `<g:${k}>${esc(v)}</g:${k}>`).join('')}</item>`).join('\n') +
+  '\n</channel></rss>\n');
+console.log('Товарів у фіді Merchant:', feedItems.length);
