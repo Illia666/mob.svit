@@ -3010,6 +3010,34 @@ document.addEventListener('click', (e) => {
   openFilter({ ...c.filter, title: c.filter.title || c.title });
 });
 
+// Добірки принтів на головній: відбір за словами в назві дизайну
+const PRINT_THEMES = {
+  ua: ['Принти «Україна»', /ukrain|україн|тризуб|прапор|вишиванк|жовто-блакитн|захисник|(?<![a-zа-яіїєґ])(герб|herb|зсу)(?![a-zа-яіїєґ])/i],
+  cats: ['Принти з котами', /кошен|котик|кішк|(?<![a-zа-яіїєґ])(cats?|kitten|кіт|коти)(?![a-zа-яіїєґ])/i],
+  flowers: ['Квіти', /квіт|троянд|лаванд|бузок|сакур|іриси|(?<![a-zа-яіїєґ])(маки|roses?|flowers?)(?![a-zа-яіїєґ])/i],
+  animals: ['Тварини', /панди|акула|гекон|дракон|йоркшир|maltipoo|мальтіпу|(?<![a-zа-яіїєґ])(вовк|лев|сова|лама)(?![a-zа-яіїєґ])/i],
+  hearts: ['Серця та кохання', /сердеч|серце|кохан|кохаю|(?<![a-zа-яіїєґ])(hearts?|love)(?![a-zа-яіїєґ])/i],
+  xmas: ['Подарунок на свята', /christmas|new year|різдв|новорі|новий рік|сніговик|ялинк/i],
+};
+// Плитки з фото: беремо чохол із самої добірки, коли принти довантажились
+const themeBox = document.querySelector('.theme-picks');
+if (themeBox) {
+  themeBox.innerHTML = Object.entries(PRINT_THEMES).map(([k, [title]]) =>
+    `<button type="button" data-theme-pick="${k}"><span>${title.replace(/^Принти (з )?/, '').replace(/[«»]/g, '').replace(/^котами$/, 'Коти')}</span></button>`).join('');
+  whenFull(() => Object.entries(PRINT_THEMES).forEach(([k, [, re]]) => {
+    const p = DB.products.find((x) => x.available && x.img && x.material && re.test(x.name) && /iphone/i.test(x.name))
+      || DB.products.find((x) => x.available && x.img && x.material && re.test(x.name));
+    if (!p) return;
+    const img = new Image();
+    img.alt = ''; img.loading = 'lazy'; img.src = p.img;
+    themeBox.querySelector(`[data-theme-pick="${k}"]`).prepend(img);
+  }));
+}
+document.addEventListener('click', (e) => {
+  const t = PRINT_THEMES[e.target.closest('[data-theme-pick]')?.dataset.themePick];
+  if (t) openFilter({ title: t[0], scope: 'cases', re: t[1] });
+});
+
 const SOC_ICO = {
   tg: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.5c-.2 1.1-.9 1.4-1.8.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.5-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.4 2.8c.9-.3 1.6.2 1.5 1.5z"/></svg>',
   vb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2c-3.900 0-7.300.5-8.800 2C2.200 5.200 1.900 6.700 1.900 9.700c0 3 .4 5.600 2.600 7.200.700.500 1.600.800 2.400 1V21c0 .6.700.8 1.100.4l2.300-2.400c.5 0 1 .1 1.700.1 3.900 0 7.300-.5 8.800-2 1-1 1.400-2.600 1.400-5.600S20.800 5.800 19.300 4.200C17.800 2.800 15.300 2.200 12 2.200z"/><path fill="#10151f" d="M9.2 6.700c-.3-.1-.6 0-.8.200-.6.500-.8 1.100-.5 1.900.8 2.100 2.200 3.700 4.400 4.800.7.300 1.300.4 1.800-.2.400-.4.500-.8.100-1.100l-.9-.6c-.3-.2-.6-.1-.8.100l-.3.300c-.1.100-.3.100-.5 0-1-.5-1.900-1.400-2.400-2.500-.1-.2-.1-.3 0-.4l.3-.3c.2-.2.300-.5.100-.8l-.5-.9c-.1-.2-.3-.4-.5-.4z"/></svg>',

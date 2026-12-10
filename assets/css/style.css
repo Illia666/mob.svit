@@ -5059,3 +5059,9 @@ dialog[open] {
   #checkoutView .ac-list li[data-i] { min-height: 44px; align-content: center; }
   #checkoutView .co-submit .buy { min-height: 48px; width: 100%; }
 }
+
+.theme-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.theme-picks button{padding:28px 16px;border:0;border-radius:16px;background:#3a1d52;color:#fff;font-family:inherit;font-weight:700;font-size:18px;cursor:pointer}
+.theme-picks button:hover,.theme-picks button:focus-visible{background:#59347b}
+.theme-picks button{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+.theme-picks img{width:100%;height:170px;object-fit:contain;background:#fff;border-radius:10px}
