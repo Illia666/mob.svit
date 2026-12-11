@@ -444,6 +444,8 @@ let printDone = !DB.printParts.length;
 let printPromise = null;
 const ensurePrint = () => (printPromise ||= loadPrint());
 const whenFull = (fn) => (printDone ? fn() : ensurePrint().then(fn));
+// Телефон: для вибраної моделі не вантажимо принти (економія пам'яті)
+const lite = matchMedia('(max-width:768px)').matches;
 
 function mergeProducts(add) {
   const a = DB.products, out = new Array(a.length + add.length);
@@ -1236,7 +1238,7 @@ function appendCards(groups) {
 
 let refreshPending = false;
 function refresh(page = 1) {
-  if (!printDone) {
+  if (!(lite && (st.exactModel || st.pModel)) && (!printDone)) {
     // повний каталог ще завантажується — показуємо стан очікування й оновимось автоматично
     $('#grid').innerHTML = '<p class="muted" style="padding:24px 4px">Завантажуємо каталог…</p>';
     $('#count').textContent = '';
@@ -3050,7 +3052,7 @@ const themeBox = document.querySelector('.theme-picks');
 if (themeBox) {
   themeBox.innerHTML = Object.entries(PRINT_THEMES).map(([k, [title]]) =>
     `<button type="button" data-theme-pick="${k}"><span>${title.replace(/^Принти (з )?/, '').replace(/[«»]/g, '').replace(/^котами$/, 'Коти')}</span></button>`).join('');
-  whenFull(() => Object.entries(PRINT_THEMES).forEach(([k, [, re]]) => {
+  if (!lite) whenFull(() => Object.entries(PRINT_THEMES).forEach(([k, [, re]]) => {
     const p = DB.products.find((x) => x.available && x.img && x.material && re.test(x.name) && /iphone/i.test(x.name))
       || DB.products.find((x) => x.available && x.img && x.material && re.test(x.name));
     if (!p) return;
@@ -3599,7 +3601,7 @@ finderMy();
 // Конструктор «Свій дизайн чохлів»: збережені макети повертаємо в кошик до першого route()
 registerSaved(byId, cart);
 // Якщо сторінку відкрито одразу на каталозі / оформленні / товарі або в кошику є чохли itsPrint — чекаємо повний каталог
-if (!printDone && (prettyCatalogPath() || /^\/(checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
+if (!printDone && ((prettyCatalogPath() && !(lite && prettyCatalogPath().model)) || /^\/(checkout|p\/)/.test(here()) || cart.some((i) => !byId.has(i.id)))) await ensurePrint();
 const customCase = initCustomCase({
   $, $$, esc, money, byId, finderSearch,
   goToEditor: () => {
@@ -3643,4 +3645,4 @@ function onPrintReady(late) {
   runFacetPass();
 }
 if (printDone) onPrintReady(false);
-else ensurePrint().then(() => onPrintReady(true));
+else if (!lite) ensurePrint().then(() => onPrintReady(true));
