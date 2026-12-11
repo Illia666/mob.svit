@@ -347,8 +347,8 @@ export const NOVA_POSHTA_KEY = '5ab16659e56bc85dabf0c790fdd6f2ff';
 //  days       — термін виготовлення (днів)
 export const CUSTOM_CASE = {
   materials: [
-    { id: 'silicone', name: 'Силікон', price: 350 },
-    { id: 'plastic', name: '3D пластик', price: 350 }
+    { id: 'silicone', name: 'Силікон', price: 249 },
+    { id: 'plastic', name: '3D пластик', price: 249 }
   ],
   minW: 1024, minH: 768,
   days: 2

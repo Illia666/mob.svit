@@ -1880,6 +1880,32 @@ function renderMegaMenu() {
 }
 function closeMega() { if (st.activeBrand) { st.activeBrand = null; renderMegaMenu(); } }
 
+/* Мобільна версія: одна кнопка замість смуги брендів */
+function buildMobileModels() {
+  const list = $('#brandList');
+  if (!list || $('#mModels')) return;
+  const box = document.createElement('details');
+  box.id = 'mModels';
+  box.className = 'm-models';
+  box.innerHTML = '<summary>Вибрати модель телефону</summary><div class="m-models-panel">' +
+    [...BRAND_STRIP, 'Інші'].map((b) => {
+      const models = getMenuSections(b === 'Інші' ? 'More' : b).flatMap((s) => s.models || []);
+      if (!models.length) return '';
+      return `<details name="m-brand"><summary>${esc(b)}</summary>${models.map((m) =>
+        `<button type="button" data-model="${esc(m)}">${esc(m)}</button>`).join('')}</details>`;
+    }).join('') + '</div>';
+  list.before(box);
+  box.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-model]');
+    if (!btn) return;
+    box.open = false;
+    closeMenus();
+    openCatalog({ exactModel: btn.dataset.model });
+  });
+  document.addEventListener('click', (e) => { if (!box.contains(e.target)) box.open = false; });
+}
+buildMobileModels();
+
 $('#brandList').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-brand]');
   if (!btn) return;
