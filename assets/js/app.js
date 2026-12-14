@@ -1138,7 +1138,7 @@ function cardHTML(g) {
       <div class="ph">Фото відсутнє</div>
       <div class="badges">${badgesHTML(p)}</div>
       ${favoriteHTML(p)}
-      <button type="button" class="ms-quick" aria-label="Швидкий перегляд">Швидкий перегляд</button>
+      <button type="button" class="ms-quick" aria-label="Швидкий перегляд"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12Q12-4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3.5"/></svg><span>Швидкий перегляд</span></button>
     </div>
     <div class="sws${multi ? '' : ' is-empty'}${p.material && multi ? ' materials' : ''}" role="group" aria-label="${p.material ? 'Матеріал чохла' : 'Варіанти'}">${multi ? swatchesHTML(g) : ''}</div>
     <div class="meta">${meta}</div>
@@ -1156,6 +1156,14 @@ function cardHTML(g) {
   </article>`;
 }
 
+const feedbackTimers = new WeakMap();
+function resetBuyButton(button) {
+  clearTimeout(feedbackTimers.get(button));
+  feedbackTimers.delete(button);
+  button.classList.remove('done');
+  $('span', button).textContent = button.disabled ? 'Немає' : 'Купити';
+}
+
 function updateCard(card, g) {
   const p = g.v[g.i];
   const thumb = $('.thumb', card), img = $('img', thumb);
@@ -1170,9 +1178,7 @@ function updateCard(card, g) {
   const add = $('.add-mini', card);
   add.dataset.add = p.id;
   add.disabled = !p.available;
-  const label = $('span', add);
-  if (label) label.textContent = p.available ? 'Купити' : 'Немає';
-  else add.textContent = p.available ? 'Купити' : 'Немає';
+  resetBuyButton(add);
   card.classList.toggle('is-out', !p.available);
   const vl = $('.vl', card);
   if (vl) vl.textContent = ukLabel(g.lb[g.i]);
@@ -1203,10 +1209,10 @@ function bindGrid(el, getMap) {
     const add = e.target.closest('[data-add]');
     if (add) {
       addToCart(add.dataset.add);
-      const old = add.textContent;
-      add.textContent = '✓ Додано';
+      clearTimeout(feedbackTimers.get(add));
+      $('span', add).textContent = '✓ Додано';
       add.classList.add('done');
-      setTimeout(() => { add.textContent = old; add.classList.remove('done'); }, 1100);
+      feedbackTimers.set(add, setTimeout(() => resetBuyButton(add), 1100));
       return;
     }
     openProduct(g);
@@ -2013,7 +2019,7 @@ function posterHTML(p, i) {
   const imgs = (p.image ? [p.image] : posterImgs[i]).slice(0, 3);
   return `<div class="slide theme-${esc(p.theme || 'plum')}${i === 0 ? ' on' : ''}" role="group" aria-roledescription="слайд" aria-label="${i + 1} з ${POSTERS.length}" data-i="${i}" ${i === 0 ? '' : 'aria-hidden="true"'}>
     <div class="slide-copy">
-      <h2>${esc(p.title).replace(/\n/g, '<br>')}</h2>
+      <h2>${esc(p.title).replace(/(\d) +грн/g, '$1&nbsp;грн').replace(/\n/g, '<br>')}</h2>
       <p>${esc(p.text)}</p>
       <div class="cta-row">${(!p.href && p.links && p.links.length
         ? p.links.map((l, j) => `<button type="button" class="cta" data-poster="${i}" data-link="${j}" ${i === 0 ? '' : 'tabindex="-1"'}>${esc(l.label)}</button>`)
@@ -2042,12 +2048,25 @@ function buildSlider() {
     });
     $$('.s-dots button', el).forEach((d, i) => { d.classList.toggle('on', i === slideIdx); d.setAttribute('aria-selected', String(i === slideIdx)); });
   };
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const play = () => {
     clearInterval(slideTimer);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reduced.matches || document.hidden || el.contains(document.activeElement) ||
+        (canHover && el.matches(':hover'))) return;
     slideTimer = setInterval(() => go(slideIdx + 1), 6500);
   };
+  reduced.addEventListener('change', play);
+  let start = null, swiped = false;
+  el.addEventListener('keydown', (e) => {
+    const dot = e.target.closest('.s-dots button');
+    if (!dot || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    go(e.key === 'Home' ? 0 : e.key === 'End' ? POSTERS.length - 1 :
+      Number(dot.dataset.i) + (e.key === 'ArrowRight' ? 1 : -1));
+    $('.s-dots .on', el).focus({preventScroll:true});
+  });
   el.addEventListener('click', (e) => {
+    if (swiped && e.detail) { swiped = false; e.preventDefault(); return; }
     if (e.target.closest('.prev')) { go(slideIdx - 1); play(); }
     else if (e.target.closest('.next')) { go(slideIdx + 1); play(); }
     else if (e.target.closest('.s-dots button')) { go(+e.target.closest('button').dataset.i); play(); }
@@ -2062,13 +2081,20 @@ function buildSlider() {
   el.addEventListener('mouseleave', play);
   el.addEventListener('focusin', () => clearInterval(slideTimer));
   el.addEventListener('focusout', play);
-  let x0 = null;
-  el.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+  el.addEventListener('pointerdown', (e) => {
+    swiped = false;
+    if (!e.isPrimary || e.button !== 0) { start = null; return; }
+    start = { id:e.pointerId, x:e.clientX, y:e.clientY };
+  });
+  el.addEventListener('pointercancel', () => { start = null; });
   el.addEventListener('pointerup', (e) => {
-    if (x0 === null) return;
-    const dx = e.clientX - x0;
-    x0 = null;
-    if (Math.abs(dx) > 50) { go(slideIdx + (dx < 0 ? 1 : -1)); play(); }
+    if (start?.id !== e.pointerId) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) <= Math.max(50, Math.abs(dy))) return;
+    swiped = true;
+    go(slideIdx + (dx < 0 ? 1 : -1));
+    play();
   });
   document.addEventListener('visibilitychange', () => (document.hidden ? clearInterval(slideTimer) : play()));
   play();
@@ -2558,7 +2584,12 @@ function drawCart() {
   $('#lines').innerHTML = cart.length
     ? promoNote() + cart.map((i, n) => {
       const p = byId.get(i.id);
-      return `<div class="line">${thumb(p)}
+      return `<div class="line">
+        <div class="cart-image">${thumb(p)}
+          <button type="button" class="cart-remove" data-del="${n}" aria-label="${i.g ? 'Видалити комплект' : 'Видалити з кошика'}: ${esc(p.orderName || p.u)}" title="${i.g ? 'Видалити комплект' : 'Видалити з кошика'}">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+          </button>
+        </div>
         <span class="line-name">${esc(p.orderName || p.u)}<small>${unitHTML(i, p, free.get(i) || 0)}</small>${designEditHTML(p)}</span>
         ${qtyHTML(i, n)}
         <b class="price">${money(lineSum(i, free))}</b></div>`;
@@ -2598,11 +2629,19 @@ async function changeCart(e) {
     }
     return;
   }
+  const list = e.currentTarget;
+  function restoreControl(index, direction) {
+    const n = Math.min(index, cart.length - 1);
+    const selector = direction ? `[data-n="${n}"][data-d="${direction}"]` : `[data-del="${n}"]`;
+    const next = list.querySelector(selector) || (list.id === 'lines' && $('#cartD .x'));
+    if (next) next.focus({preventScroll:true});
+  }
   const del = e.target.closest('[data-del]');
   if (del) {
     const l = cart[+del.dataset.del];
     cart = l.g ? cart.filter((x) => x.g !== l.g) : cart.filter((x) => x !== l);
     drawCart();
+    restoreControl(+del.dataset.del);
     return;
   }
   const b = e.target.closest('button[data-n]');
@@ -2612,6 +2651,7 @@ async function changeCart(e) {
   grp.forEach((x) => { x.qty += +b.dataset.d; });
   if (i.qty < 1) cart = cart.filter((x) => !grp.includes(x));
   drawCart();
+  restoreControl(+b.dataset.n, b.dataset.d);
 }
 $('#cartBtn').addEventListener('click', () => { drawCart(); $('#cartD').showModal(); });
 $('#cartD').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
@@ -2910,7 +2950,12 @@ $('#order').addEventListener('submit', async (e) => {
    Пошук, фільтри, кнопки
    ==================================================================== */
 let timer;
+$('#cartTotal').setAttribute('aria-live', 'polite');
 const searchBox = $('#smartSuggestions');
+const queryInput = $('#q');
+queryInput.closest('.search-wrap').addEventListener('focusout', e => {
+  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) hideSuggestions();
+});
 function hideSuggestions() { searchBox.hidden = true; $('#q').setAttribute('aria-expanded','false'); }
 function submitSmart() {
   clearTimeout(timer); hideSuggestions();
@@ -2919,20 +2964,22 @@ function submitSmart() {
 }
 function showSuggestions() {
   const q = $('#q').value.trim();
-  if (q.length < 2 || document.activeElement !== $('#q')) return hideSuggestions();
+  if (searchBox.contains(document.activeElement)) return;
+  if (q.length < 2 || document.activeElement !== queryInput) return hideSuggestions();
   const matches = smartMatches(DB.products.filter(p=>p.available),q);
   const seen = new Set(); const rows = [];
   for (const p of matches) { if(seen.has(p.k)) continue; seen.add(p.k); rows.push(p); if(rows.length===6) break; }
   searchBox.innerHTML = rows.map(p=>`<button type="button" class="smart-row" data-smart-id="${esc(p.id)}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<span></span>'}<span>${esc(p.u)}</span><b>${money(p.price)}</b></button>`).join('') + `<button type="button" class="smart-all">${rows.length?'Усі результати':'Нічого не знайдено — переглянути каталог'}</button>`;
+  searchBox.scrollTop = 0;
   searchBox.hidden=false; $('#q').setAttribute('aria-expanded','true');
 }
 $('#q').addEventListener('input', () => { clearTimeout(timer); $('#clearSearch').hidden=!$('#q').value; hideSuggestions(); timer=setTimeout(()=>{showSuggestions(); if(!printDone) whenFull(showSuggestions);},220); });
 $('#q').addEventListener('focus',showSuggestions);
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitSmart();} if(e.key==='Escape')hideSuggestions(); if(e.key==='ArrowDown'&&!searchBox.hidden){e.preventDefault();searchBox.querySelector('button')?.focus();}});
 searchBox.addEventListener('keydown',e=>{if(e.key==='Escape'){ $('#q').focus(); hideSuggestions(); } if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault(); const a=[...searchBox.querySelectorAll('button')]; const i=a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1); (a[i]||$('#q')).focus();}});
-searchBox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return; if(b.classList.contains('smart-all'))return submitSmart();const p=byId.get(b.dataset.smartId)||DB.products.find(p=>String(p.id)===b.dataset.smartId);hideSuggestions();if(p){const g=groupFor(p);ensureNames(g);openProduct(g);}});
+searchBox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return; if(b.classList.contains('smart-all')) { if (!searchBox.querySelector('.smart-row')) queryInput.value=''; return submitSmart(); }const p=byId.get(b.dataset.smartId)||DB.products.find(p=>String(p.id)===b.dataset.smartId);hideSuggestions();if(p){const g=groupFor(p);ensureNames(g);openProduct(g);}});
 document.addEventListener('click',e=>{if(!e.target.closest('.search-wrap'))hideSuggestions();});
-$('#clearSearch').addEventListener('click',()=>{clearTimeout(timer);$('#q').value='';$('#clearSearch').hidden=true;hideSuggestions();st.q='';if(st.view==='catalog')refresh();});
+$('#clearSearch').addEventListener('click',()=>{clearTimeout(timer);$('#q').value='';$('#clearSearch').hidden=true;hideSuggestions();queryInput.focus();st.q='';if(st.view==='catalog')refresh();});
 $('#cat').addEventListener('change', (e) => { st.cat = e.target.value; refresh(); });
 $('#sort').addEventListener('change', (e) => { st.sort = e.target.value; refresh(); });
 $('#stock').addEventListener('change', (e) => { st.stock = e.target.checked; refresh(); });
