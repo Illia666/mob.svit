@@ -244,7 +244,10 @@ export function initCustomCase(ctx) {
     if (camera) camera(c);
     c.restore();
   }
-  const draw = () => paint(g, 1, true);
+  function draw() {
+    g.clearRect(0, 0, W, H);
+    paint(g, 1, true);
+  }
 
   function clampPos() {
     if (!S.img) return;
@@ -300,13 +303,19 @@ export function initCustomCase(ctx) {
   function sync() {
     updateCameraNote();
     draw();
+    cv.tabIndex = S.img ? 0 : -1;
     $('#cuEmpty').hidden = !!S.img;
     $('#cuZoomBox').hidden = !S.img;
     $('#cuHint').hidden = !S.img;
     $('#cuRemove').hidden = !S.img;
     $('#cuPick').textContent = S.img ? 'Замінити зображення' : 'Завантажити зображення';
     $('#cuPrice').textContent = money(price());
-    $('#cuZoom').value = String(Math.round(S.z * 100));
+    zoom.value = String(Math.round(S.z * 100));
+    const percent = zoom.value + '%';
+    zoom.setAttribute('aria-valuetext', percent);
+    if (zoomValue.textContent !== percent) zoomValue.textContent = percent;
+    zoomOut.disabled = zoom.valueAsNumber <= Number(zoom.min);
+    zoomIn.disabled = zoom.valueAsNumber >= Number(zoom.max);
     $('#cuChosen').hidden = !S.model;
     $('#cuChosen').innerHTML = S.model ? `Модель: <b>${esc(S.model)}</b> <button type="button" class="link-btn" id="cuChange">Змінити</button>` : '';
     $('#cuSwatches').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === S.bg.toLowerCase())));
@@ -370,7 +379,7 @@ export function initCustomCase(ctx) {
   }
   $('#cuPick').addEventListener('click', () => $('#cuFile').click());
   $('#cuFile').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
-  $('#cuRemove').addEventListener('click', () => { ++loadId; loading = false; S.img = null; S.nw = S.nh = 0; S.fileName = ''; sync(); });
+  $('#cuRemove').addEventListener('click', () => { ++loadId; loading = false; S.img = null; S.nw = S.nh = 0; S.fileName = ''; sync(); $('#cuPick').focus(); });
 
   const stage = $('#cuStage');
   ['dragenter', 'dragover'].forEach((t) => stage.addEventListener(t, (e) => { e.preventDefault(); stage.classList.add('drag'); }));
@@ -379,6 +388,23 @@ export function initCustomCase(ctx) {
   $('#cuEmpty').addEventListener('click', () => $('#cuFile').click());
 
   /* --- переміщення й масштаб (миша, дотик, колесо) --- */
+  $('#cuHint').append(' На клавіатурі переміщуйте фото стрілками, а для більшого кроку утримуйте Shift.');
+  cv.setAttribute('aria-describedby', 'cuHint');
+  cv.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown');
+  const moves = new Map([
+    ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]],
+    ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]]
+  ]);
+  cv.addEventListener('keydown', (e) => {
+    const move = moves.get(e.key);
+    if (!S.img || !move || e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 20 : 2;
+    S.ox += move[0] * step;
+    S.oy += move[1] * step;
+    clampPos();
+    draw();
+  });
   const ptr = new Map();
   let pinch0 = 0, z0 = 1;
   const unit = () => W / cv.clientWidth;
@@ -407,12 +433,35 @@ export function initCustomCase(ctx) {
   cv.addEventListener('pointercancel', up);
   cv.addEventListener('lostpointercapture', up);
   cv.addEventListener('wheel', (e) => {
-    if (!S.img) return;
+    if (!S.img || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     S.z = Math.max(0.5, Math.min(4, S.z * Math.exp(-e.deltaY * 0.0015)));
     clampPos(); sync();
   }, { passive: false });
-  $('#cuZoom').addEventListener('input', (e) => { S.z = +e.target.value / 100; clampPos(); sync(); });
+  const zoom = $('#cuZoom');
+  const zoomValue = document.createElement('span');
+  zoomValue.id = 'cuZoomValue';
+  zoomValue.setAttribute('aria-live', 'polite');
+  zoomValue.setAttribute('aria-atomic', 'true');
+  const zoomButton = (id, text, label, delta) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = id;
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-controls', 'cuZoom cuCanvas');
+    button.addEventListener('click', () => {
+      zoom.valueAsNumber += delta;
+      zoom.dispatchEvent(new Event('input', { bubbles: true }));
+      if (button.disabled) zoom.focus({ preventScroll: true });
+    });
+    return button;
+  };
+  const zoomOut = zoomButton('cuZoomOut', '−', 'Зменшити масштаб', -10);
+  const zoomIn = zoomButton('cuZoomIn', '+', 'Збільшити масштаб', 10);
+  $('#cuReset').before(zoomValue);
+  $('#cuZoomBox').append(zoomOut, zoom, zoomIn);
+  zoom.addEventListener('input', () => { S.z = zoom.valueAsNumber / 100; clampPos(); sync(); });
   $('#cuReset').addEventListener('click', () => { S.z = 1; S.ox = 0; S.oy = 0; sync(); });
 
   /* --- колір фону та матеріал --- */
