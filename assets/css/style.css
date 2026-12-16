@@ -5473,3 +5473,48 @@ dialog[open] {
   body:has(#coDone:not([hidden]) .ms-receipt) *:not(:has(.ms-receipt),.ms-receipt,.ms-receipt *) , #msPrint {display:none!important}
   .ms-receipt {padding:0;margin:0 auto;max-width:none}
 }
+
+/* Персоналізовані чохли */
+#home .case-studio {
+  display:flex;align-items:center;isolation:isolate;position:relative;overflow:hidden;
+  margin:20px 0;border-radius:22px;padding:30px clamp(28px,5vw,86px);
+  background:radial-gradient(ellipse 39% 84% at 91% 118%,#ff792e,transparent),
+    radial-gradient(ellipse 46% 170% at 78% 65%,#ad48b4,#592078 49%,transparent 93%),
+    linear-gradient(115deg,#1d102e,#391551);
+  color:white;text-decoration:none;box-shadow:0 9px 26px #30104621;
+}
+.case-studio:before,.case-studio:after {
+  content:"";position:absolute;z-index:-2;right:-5%;top:15%;width:54%;height:97%;
+  transform:rotate(-17deg);border-radius:50%;border:1px solid #ffd4fd54;
+}
+.case-studio:after {transform:rotate(-23deg);border-color:#ffb4746b}
+.case-studio img {position:absolute;width:min(34%,400px);height:auto;top:7%;right:11%;z-index:-1;filter:drop-shadow(0 9px 13px #19093475)}
+.studio-copy{display:grid;justify-items:start;gap:10px;font-size:clamp(15px,1.35vw,19px);line-height:1.4;color:#eadbf6}
+.studio-copy strong{font-size:clamp(27px,3.15vw,48px);font-weight:800;line-height:1.07;letter-spacing:-.035em;color:white}
+.studio-copy em{font-style:normal;color:#ffab57}
+.studio-action{display:inline-flex;gap:16px;align-items:center;justify-content:center;margin-top:9px;background:linear-gradient(105deg,#ffb44e,#ff8025);color:#25102b;padding:0 22px;min-height:48px;border-radius:13px;font-size:16px;font-weight:800;box-shadow:0 5px 20px #ff822721}
+.case-studio:focus-visible{outline:3px solid #fa8722;outline-offset:4px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .case-studio img,.studio-action svg{transition:transform .35s ease}
+  .case-studio:hover img{transform:translateY(-5px) scale(1.025)}
+  .case-studio:hover svg{transform:translateX(4px)}
+}
+@media(max-width:960px){
+  .studio-copy em{display:block}
+  .case-studio img{width:39%;right:5%}
+}
+@media(max-width:680px){
+  #home .case-studio{margin:14px 0;border-radius:18px;padding:21px 5%;background-color:#281137}
+  .studio-copy{gap:9px;font-size:clamp(13px,3.3vw,15px);max-width:56%}
+  .studio-copy strong{font-size:clamp(20px,5.65vw,29px)}
+  .studio-copy>span:first-of-type{max-width:12em}
+  .case-studio img{width:53%;right:-8%;top:auto;bottom:-3%}
+  .studio-action{min-height:44px;font-size:clamp(12px,3.5vw,15px);padding:0 12px;gap:8px;margin-top:5px}
+}
+@media(min-width:416px) and (max-width:680px){
+  .case-studio img{width:min(49%,265px);right:1%;top:6%;bottom:auto}
+}
+@media(max-width:370px){
+  .studio-action{padding:0 9px;gap:5px;white-space:nowrap}
+  .studio-action svg{width:15px}
+}
