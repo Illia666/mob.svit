@@ -5419,3 +5419,35 @@ dialog[open] {
   :is(#catalogTop,#cuZoomBox button,#selectedFilters button,#showMatches) {transition:transform 140ms cubic-bezier(.23,1,.32,1),background-color 140ms ease}
   :is(#catalogTop,#cuZoomBox button,#selectedFilters button,#showMatches):enabled:active:not(:focus-visible) {transform:scale(.96)}
 }
+
+/* Мобільна головна: вибір моделі зі списку. */
+#home #devicePicker[hidden], #home .finder-browse[hidden], #home .finder-status[hidden] {
+  display: none;
+}
+#home #finder:focus-within { z-index: 3; }
+#home .finder-status {
+  margin: 0; color: #f3e5fb; font-size: .875rem; line-height: 1.45;
+}
+@media (max-width: 768px) {
+  #home #finder { gap: 10px; }
+  #home #finder .finder-copy h2 { font-size: clamp(1.1rem, 4.7vw, 1.375rem); line-height: 1.2; }
+  #home #finder .finder-copy p { margin-top: 6px; font-size: .875rem; line-height: 1.4; }
+  #home #finder input::placeholder { color: #665375; opacity: 1; }
+  #home #finder .finder-list [role="option"] {
+    min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere;
+  }
+  #home .finder-browse {
+    justify-self: start; display: inline-flex; align-items: center; gap: 8px;
+    min-height: 44px; padding: 8px 12px; border: 1px solid #e3baf6;
+    border-radius: 10px; background: transparent; color: #fff6ff;
+    text-align: left; font: inherit; font-size: .875rem; font-weight: 700;
+  }
+  #home .finder-browse:focus-visible {
+    outline: 2px solid #ffbc75; outline-offset: 3px;
+  }
+  #home .finder-browse[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+  #home .finder-browse { transition: transform 130ms cubic-bezier(.23,1,.32,1); }
+  #home .finder-browse:active:not(:focus-visible) { transform: scale(.97); }
+}

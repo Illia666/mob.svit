@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap&subset=cyrillic">
-  <link rel="stylesheet" href="assets/css/style.css?v=shopping-flow">
+  <link rel="stylesheet" href="assets/css/style.css?v=mobile-home-list-20261216">
 </head>
 <body>
 <a class="skip" href="#main">Перейти до вмісту</a>
@@ -139,10 +139,15 @@
       </div>
       <div class="finder-box">
         <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="fq" type="search" placeholder="Наприклад: iPhone 15, Galaxy A55, Redmi Note 13" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fList" aria-autocomplete="list" aria-label="Модель телефону">
+        <input id="fq" type="search" disabled placeholder="Наприклад: iPhone 15, Galaxy A55, Redmi Note 13" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fList" aria-autocomplete="list" aria-label="Модель телефону">
         <ul id="fList" class="finder-list" role="listbox" hidden></ul>
       </div>
+      <p class="finder-status" id="finderStatus" role="status">Завантажуємо список моделей…</p>
       <div class="finder-my" id="finderMy" hidden></div>
+      <button type="button" id="finderBrowse" class="finder-browse" aria-controls="devicePicker" aria-expanded="false" disabled hidden>
+        Обрати модель зі списку
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </button>
     </section>
 
     <section class="device-picker" id="devicePicker" aria-labelledby="dpTitle">
@@ -174,6 +179,37 @@
         <button type="button" class="dp-go" id="fsGo" disabled>Пошук</button>
       </div>
     </section>
+
+    <script>
+      (() => {
+        const finder = document.getElementById('finder');
+        const picker = document.getElementById('devicePicker');
+        const browse = document.getElementById('finderBrowse');
+        const field = document.getElementById('fq');
+        if (!finder || !picker || !browse || !field) return;
+        const compact = matchMedia('(max-width: 768px)');
+        const example = field.placeholder;
+        let expanded = false;
+
+        function syncPicker() {
+          const open = compact.matches && expanded;
+          browse.setAttribute('aria-expanded', String(open));
+          picker.hidden = compact.matches && !open;
+        }
+        function syncLayout() {
+          browse.hidden = !compact.matches;
+          field.placeholder = compact.matches ? 'Наприклад, iPhone 15 Pro' : example;
+          syncPicker();
+        }
+
+        browse.addEventListener('click', () => {
+          expanded = !expanded;
+          syncPicker();
+        });
+        compact.addEventListener('change', syncLayout);
+        syncLayout();
+      })();
+    </script>
 
     <section class="cat-tiles" aria-labelledby="themeTitle">
       <div class="shelf-head"><h2 id="themeTitle">Добірки принтів</h2></div>
@@ -481,6 +517,6 @@
 </dialog>
 
 <script src="assets/js/catalog/models_data.js"></script>
-<script src="assets/js/app.js?v=shopping-flow" type="module"></script>
+<script src="assets/js/app.js?v=mobile-home-list-20261216" type="module"></script>
 </body>
 </html>

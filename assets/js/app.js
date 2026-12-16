@@ -2175,13 +2175,15 @@ function buildSlider() {
     $$('.s-dots button', el).forEach((d, i) => { d.classList.toggle('on', i === slideIdx); d.setAttribute('aria-selected', String(i === slideIdx)); });
   };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const mobileHome = matchMedia('(max-width: 768px)');
   const play = () => {
     clearInterval(slideTimer);
-    if (reduced.matches || document.hidden || el.contains(document.activeElement) ||
+    if (mobileHome.matches || reduced.matches || document.hidden || el.contains(document.activeElement) ||
         (canHover && el.matches(':hover'))) return;
     slideTimer = setInterval(() => go(slideIdx + 1), 6500);
   };
   reduced.addEventListener('change', play);
+  mobileHome.addEventListener('change', play);
   let start = null, swiped = false;
   el.addEventListener('keydown', (e) => {
     const dot = e.target.closest('.s-dots button');
@@ -3692,15 +3694,21 @@ $('#finderMy').addEventListener('click', (e) => {
 });
 
 /* Текстовий пошук моделі */
-const fList = $('#fList'), fq = $('#fq');
+const fList = $('#fList'), fq = $('#fq'), fStatus = $('#finderStatus');
 let fHits = [], fSel = -1;
 function finderDraw() {
   if (!fList || !fq) return;
-  fList.hidden = !fHits.length && !fq.value.trim();
+  const hasQuery = Boolean(fq.value.trim());
+  fList.hidden = !fHits.length && (!hasQuery || Boolean(fStatus));
   fq.setAttribute('aria-expanded', String(!fList.hidden));
+  if (fStatus) {
+    const noMatches = hasQuery && !fHits.length;
+    fStatus.hidden = !noMatches;
+    fStatus.textContent = noMatches ? 'Модель не знайдено. Перевірте назву або оберіть модель зі списку.' : '';
+  }
   fList.innerHTML = fHits.length
     ? fHits.map((m, i) => `<li role="option" data-i="${i}" id="fo${i}"${i === fSel ? ' aria-selected="true" class="on"' : ''}>${esc(m.label)}</li>`).join('')
-    : (fq.value.trim() ? '<li class="none">Такої моделі не знайдено — спробуйте інакше або скористайтесь пошуком вгорі</li>' : '');
+    : (hasQuery && !fStatus ? '<li class="none">Такої моделі не знайдено — спробуйте інакше або скористайтесь пошуком вгорі</li>' : '');
   if (fSel >= 0) fq.setAttribute('aria-activedescendant', 'fo' + fSel); else fq.removeAttribute('aria-activedescendant');
 }
 if (fq && fList) {
@@ -3838,6 +3846,13 @@ if (fq && fList) {
     finderPick({ brand, name, label });
   });
 })();
+
+if (fStatus && fq) {
+  fq.disabled = false;
+  const browse = $('#finderBrowse');
+  if (browse) browse.disabled = false;
+  finderDraw();
+}
 
 finderMy();
 
