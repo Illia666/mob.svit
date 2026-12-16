@@ -28,6 +28,12 @@ window.MODELS_MENU = {"Apple": [{"title": "IPHONE SERIES", "models": ["iPhone Du
         "P Smart (2020)",
         "Mate 30 Pro"
       ]
+    },
+
+    "Realme": {
+      "МОДЕЛІ REALME": [
+        "Realme 15 / 15 PRO"
+      ]
     }
   };
 
