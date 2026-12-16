@@ -2347,42 +2347,68 @@ function specRows(p, g) {
 const bundleCache = new Map();
 const BAD_PROTECT = /на\s*камер|камер[иыу]\s*\(|для\s+камер|об['’ʼ]?єктив|\(\s*тил\s*\)|задн|privacy|приват/i;
 const TECH_PACK = /тех\.?\s*пак|без\s+упак/i;
-function protectFor(p) {
-  const comp = compatOf(p).split(/\s*\/\s*/)[0].trim();
-  if (!comp) return null;
-  if (bundleCache.has(comp)) return bundleCache.get(comp);
-  const m = parseModel(comp);
-  const last = m.w[m.w.length - 1];
-  const found = { glass: null, film: null }, rank = {};
-  if (m.w.length && last) {
-    for (const q of DB.products) {
-      if (!q.available || !q.price || !q.s.includes(last)) continue;
-      const t = typeOf(q);
-      if (t !== 'glass' && t !== 'film') continue;
-      if (BAD_PROTECT.test(q.name) || !matchesModel(q, m, true)) continue;
-      const tp = TECH_PACK.test(q.name) ? 1 : 0, cur = found[t];
-      if (cur && (tp > rank[t] || (tp === rank[t] && cur.price <= q.price))) continue;
-      found[t] = q; rank[t] = tp;
-    }
+// Compare complete model names so Pro, Max, Plus and network variants stay distinct.
+const modelKeys = new WeakMap();
+function deviceKey(p) {
+  if (!modelKeys.has(p)) {
+    const raw = compatOf(p).split('/')[0];
+    const words = tokens(raw).filter(w => w !== 'apple');
+    modelKeys.set(p, words.length >= 2 && /[0-9]|iphone/.test(words.join(' ')) ? words.join(' ') : '');
   }
-  if (printDone) bundleCache.set(comp, found);
-  return found;
+  return modelKeys.get(p);
+}
+function pairable(p, q) {
+  return p?.available && q?.available && p.price > 0 && q.price > 0 &&
+    !p.custom && !q.custom && typeOf(p) === 'cases' && ['glass','film'].includes(typeOf(q)) &&
+    !BAD_PROTECT.test(q.name) && !!deviceKey(p) && deviceKey(p) === deviceKey(q);
+}
+function partners(p) {
+  if (!p?.available || !p.price || p.custom || !['cases','glass','film'].includes(typeOf(p))) return [];
+  const key = deviceKey(p);
+  if (!key || (typeOf(p) !== 'cases' && BAD_PROTECT.test(p.name))) return [];
+  const cacheKey = typeOf(p) + ':' + key;
+  if (bundleCache.has(cacheKey)) return bundleCache.get(cacheKey);
+  const kinds = typeOf(p) === 'cases' ? ['glass','film'] : ['cases'];
+  const hint = key.split(' ').sort((a,b)=>b.length-a.length)[0];
+  const lists = kinds.map(()=>[]);
+  for (const q of DB.products) {
+    if (!q.available || !q.s.includes(hint)) continue;
+    const ix = kinds.indexOf(typeOf(q));
+    if (ix < 0 || !(typeOf(q) === 'cases' ? pairable(q,p) : pairable(p,q))) continue;
+    lists[ix].push(q);
+  }
+  const result = lists.flatMap(list => list.sort((a,b) =>
+    Number(TECH_PACK.test(a.name))-Number(TECH_PACK.test(b.name)) || a.price-b.price).slice(0,8));
+  if (printDone) bundleCache.set(cacheKey,result);
+  return result;
 }
 const disc = (n) => Math.round(n * (100 - BUNDLE_DISCOUNT) / 100);
-function bundleHTML(p) {
-  if (!BUNDLE_DISCOUNT || typeOf(p) !== 'cases' || !p.available || !p.price) return '';
-  const f = protectFor(p);
-  if (!f) return '';
-  const rows = [['glass', 'Чохол + скло'], ['film', 'Чохол + плівка']].filter(([k]) => f[k]).map(([k, label]) => {
-    const q = f[k], old = p.price + q.price, now = disc(p.price) + disc(q.price);
-    return `<div class="bundle-row">${thumb(q)}
-      <div class="bundle-txt"><b>${label}</b><span>${esc(q.u)}</span></div>
-      <div class="bundle-pr"><b>${money(now)}</b><s>${money(old)}</s><small>Економія ${money(old-now)}</small></div>
-      <button type="button" class="bundle-add" data-bundle="${esc(q.id)}">Додати комплект</button></div>`;
-  });
-  if (!rows.length) return '';
-  return `<div class="bundle"><div class="bundle-h">Разом дешевше <span>−${BUNDLE_DISCOUNT}%</span></div>${rows.join('')}</div>`;
+function pairPrice(p,q) {
+  const old = p.price + q.price, now = disc(p.price) + disc(q.price);
+  return '<b>'+money(now)+'</b> <s>'+money(old)+'</s><small>Економія '+money(old-now)+'</small>';
 }
+function bundleHTML(p) {
+  if (!BUNDLE_DISCOUNT) return '';
+  const choices = partners(p);
+  if (!choices.length) return '';
+  const q = choices[0];
+  return `<div class="bundle ms-kit">
+    <div class="bundle-h">Зберіть комплект <span>−${BUNDLE_DISCOUNT}%</span></div>
+    <label>${typeOf(p)==='cases'?'Оберіть скло або плівку':'Оберіть чохол'}
+      <select data-partner>${choices.map(item=>`<option value="${esc(item.id)}">${typeLabel(typeOf(item))} · ${money(item.price)} · ${esc(item.orderName)}</option>`).join('')}</select>
+    </label>
+    <div class="ms-choice">${pairPreview(p,q)}</div>
+    <button type="button" class="bundle-add" data-bundle="${esc(q.id)}">Додати комплект</button></div>`;
+}
+function pairPreview(p,q) {
+  return `${thumb(q)}<div>${esc(q.orderName)}<div class="bundle-pr">${pairPrice(p,q)}</div></div>`;
+}
+$('#pd').addEventListener('change', e => {
+  if (!e.target.matches('[data-partner]')) return;
+  const kit = e.target.closest('.ms-kit'), p = pdG.v[pdG.i], q = byId.get(e.target.value);
+  kit.querySelector('.ms-choice').innerHTML = pairPreview(p,q);
+  kit.querySelector('[data-bundle]').dataset.bundle = q.id;
+});
 
 /* «З цим товаром купують» */
 const ALSO = {
@@ -2408,28 +2434,11 @@ function alsoPick(slot) {
   if (printDone) alsoCache.set(slot, best);
   return best;
 }
-function caseFor(p) {
-  const comp = compatOf(p).split(/\s*\/\s*/)[0].trim();
-  if (!comp) return null;
-  const key = 'case|' + comp;
-  if (alsoCache.has(key)) return alsoCache.get(key);
-  const m = parseModel(comp), last = m.w[m.w.length - 1];
-  let best = null;
-  if (last) {
-    for (const q of DB.products) {
-      if (!q.available || !q.price || !q.s.includes(last) || typeOf(q) !== 'cases') continue;
-      if (best && best.price <= q.price) continue;
-      if (matchesModel(q, m, true)) best = q;
-    }
-  }
-  if (printDone) alsoCache.set(key, best);
-  return best;
-}
 function alsoItems(p) {
   const t = typeOf(p), out = [];
   const add = (label, q) => { if (q && q.id !== p.id && !out.some((o) => o.q.k === q.k)) out.push({ label, q }); };
   if (t === 'cases' || t === 'glass' || t === 'film') {
-    if (t !== 'cases') add('Чохол для вашої моделі', caseFor(p));
+    if (t !== 'cases') add('Чохол для вашої моделі', partners(p)[0]);
     if (t === 'cases') {
       const n = (/iphone\s*(\d+)/i.exec(p.name) || [])[1];
       const light = /iphone/i.test(p.name) && (/iphone\s*(x|se)/i.test(p.name) || (n && +n < 15));
@@ -2641,7 +2650,7 @@ $('#pd').addEventListener('click', (e) => {
   }
   const bb = e.target.closest('[data-bundle]');
   if (bb && pdG) {
-    addBundle(pdG.v[pdG.i].id, bb.dataset.bundle);
+    if (!addBundle(pdG.v[pdG.i].id, bb.dataset.bundle)) return;
     d.close();
     drawCart();
     $('#cartD').showModal();
@@ -2691,11 +2700,17 @@ function cartRecommendations() {
   const groups = new Set(selected.map(p => p.k).filter(Boolean));
   const out = [], rules = new Map();
   for (const p of selected) {
-    const t = typeOf(p), comp = compatOf(p).split(/\s*\/\s*/)[0].trim();
-    if (comp && ['cases','glass','film'].includes(t)) {
-      const m = parseModel(comp), last = m.w[m.w.length-1];
-      if (last) for (const kind of (t === 'cases' ? ['glass','film'] : ['cases'])) {
-        rules.set(kind+'|'+comp, {label: kind === 'cases' ? 'Чохол для вашої моделі' : 'Захист екрана для вашої моделі', test: q => typeOf(q) === kind && q.s.includes(last) && matchesModel(q,m,true) && (kind === 'cases' || !BAD_PROTECT.test(q.name))});
+    if (['cases','glass','film'].includes(typeOf(p)) && deviceKey(p)) {
+      const paired = !cart.some(i=>i.id===p.id && !i.g);
+      for (const q of paired ? [] : partners(p)) {
+        const kind = typeOf(q);
+        if (selected.some(x=>typeOf(x)===kind && deviceKey(x)===deviceKey(p))) continue;
+        const key = kind+'|'+deviceKey(p);
+        if (!rules.has(key)) rules.set(key,{q, base:p, label:TYPE_NAME[kind]+' для вашої моделі'});
+      }
+      if (!selected.some(x=>ALSO.charger.cat.test(catPath(x.category)))) {
+        rules.set('charger',{label:'Блок USB-C PD · потрібен кабель із USB-C з боку блока',
+          test:q=>/^СЗУ .*PD\s*20W.*\(1USB-C\)/i.test(q.name) && ALSO.charger.cat.test(catPath(q.category))});
       }
     }
     if (/мережеві зп|портативні зп/i.test(catPath(p.category))) {
@@ -2710,23 +2725,43 @@ function cartRecommendations() {
     }
   }
   for (const rule of rules.values()) {
+    if (rule.q) {
+      if (!ids.has(rule.q.id)) { out.push(rule); ids.add(rule.q.id); }
+      continue;
+    }
     let best = null;
     for (const q of DB.products) {
       if (!q.available || !(q.price > 0) || ids.has(q.id) || (q.k && groups.has(q.k)) || !rule.test(q)) continue;
       if (!best || q.price < best.price) best = q;
     }
     if (best) { out.push({q:best,label:rule.label}); ids.add(best.id); if(best.k) groups.add(best.k); }
-    if (out.length === 4) break;
+    if (out.length >= 5) break;
   }
-  return out;
+  return out.slice(0, 5);
 }
 function drawCartRecommendations() {
   const el = $('#cartRecommendations');
   const items = cart.length ? cartRecommendations() : [];
+  const free = promoFree();
+  function kitAction(base,q) {
+    if (!base || !BUNDLE_DISCOUNT || !cart.some(i=>i.id===base.id && !i.g && !free.has(i)) ||
+        (promoOk(base) && free.size)) return '';
+    return `<div class="ms-upgrade">Разом • ${pairPrice(base,q)}
+      <button type="button" data-upgrade="${esc(base.id)}" data-extra="${esc(q.id)}">Створити комплект −${BUNDLE_DISCOUNT}%</button></div>`;
+  }
   el.hidden = !items.length;
-  el.innerHTML = items.length ? `<h3>Доповніть своє замовлення</h3><p>Корисні аксесуари до ваших покупок</p><div class="cart-rec-list">${items.map(({q,label})=>`<div class="cart-rec-item">${thumb(q)}<div class="cart-rec-info"><small>${esc(label)}</small><span>${esc(q.u)}</span><b>${money(q.price)}</b></div><button type="button" data-cart-rec="${esc(q.id)}" aria-label="Додати ${esc(q.u)} до кошика">+</button></div>`).join('')}</div>` : '';
+  el.innerHTML = items.length ? `<h3>Доповніть своє замовлення</h3><p>Корисні аксесуари до ваших покупок</p><div class="cart-rec-list">${items.map(({q,label,base})=>`<div class="cart-rec-item">${thumb(q)}<div class="cart-rec-info"><small>${esc(label)}</small><span>${esc(q.u)}</span><b>${money(q.price)}</b></div><button type="button" data-cart-rec="${esc(q.id)}" aria-label="Додати ${esc(q.u)} до кошика">+</button>${kitAction(base,q)}</div>`).join('')}</div>` : '';
 }
 $('#cartRecommendations').addEventListener('click', e => {
+  const upgrade = e.target.closest('[data-upgrade]');
+  if (upgrade) {
+    const line = cart.find(i=>!i.g && i.id===upgrade.dataset.upgrade);
+    if (line && addBundle(line.id,upgrade.dataset.extra)) {
+      if (--line.qty === 0) cart.splice(cart.indexOf(line),1);
+      drawCart();
+    }
+    return;
+  }
   const b = e.target.closest('[data-cart-rec]');
   if (!b) return;
   const p = byId.get(b.dataset.cartRec);
@@ -2738,6 +2773,17 @@ function designEditHTML(p) {
   return p.editable ? `<button type="button" class="link-btn design-edit" data-edit-design="${esc(p.id)}">Редагувати дизайн</button>` : '';
 }
 
+function refreshPairs() {
+  cart = cart.filter(i=>byId.get(i.id)?.available);
+  for (const i of cart) {
+    if (!i.g) { delete i.d; continue; }
+    const group = cart.filter(x=>x.g===i.g);
+    const [a,b] = group.map(x=>byId.get(x.id));
+    if (BUNDLE_DISCOUNT && group.length===2 && group[0].qty===group[1].qty &&
+        (pairable(a,b) || pairable(b,a))) i.d = BUNDLE_DISCOUNT;
+    else { delete i.g; delete i.d; }
+  }
+}
 function drawCart() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) {
     $('#cartRecommendations').hidden = true;
@@ -2745,8 +2791,7 @@ function drawCart() {
     whenFull(drawCart);
     return;
   }
-  cart = cart.filter((i) => byId.get(i.id)?.available);
-  cart.forEach((i) => { if (i.g && cart.filter((x) => x.g === i.g).length < 2) { delete i.g; delete i.d; } });
+  refreshPairs();
   const free = promoFree();
   $('#lines').innerHTML = cart.length
     ? promoNote() + cart.map((i, n) => {
@@ -2775,13 +2820,15 @@ function addToCart(id) {
   save();
 }
 function addBundle(a, b) {
+  if (typeOf(byId.get(a)) !== 'cases') [a,b] = [b,a];
+  if (!BUNDLE_DISCOUNT || !pairable(byId.get(a),byId.get(b))) return false;
   const g = `${a}+${b}`, ex = cart.filter((i) => i.g === g);
   if (ex.length === 2) ex.forEach((i) => i.qty++);
   else {
     cart = cart.filter((i) => i.g !== g);
     cart.push({ id: a, qty: 1, d: BUNDLE_DISCOUNT, g }, { id: b, qty: 1, d: BUNDLE_DISCOUNT, g });
   }
-  save();
+  return true;
 }
 async function changeCart(e) {
   const edit = e.target.closest('[data-edit-design]');
@@ -2849,7 +2896,7 @@ function renderSummary() {
 }
 function renderCheckout() {
   if (!printDone && cart.some((i) => !byId.has(i.id))) { whenFull(renderCheckout); return; }
-  cart = cart.filter((i) => byId.get(i.id)?.available);
+  refreshPairs();
   save();
   if (cart.length) $('#coDone').hidden = true;
   syncCarrier();
@@ -2997,6 +3044,20 @@ async function sendOrder(payload) {
 
 // Checkout requires a readable receipt. Reviews and analytics keep their own flow.
 let pendingCheckout = null;
+function orderReceipt(order) {
+  const date = new Date(order.createdAt).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'});
+  return `<section class="ms-receipt">
+    <h3>Mobil Svit · Чек замовлення</h3>
+    <div>№ ${esc(order.id)} · ${esc(date)} (Київ)</div>
+    ${order.items.map(i=>`<div class="ms-entry"><div>${esc(i.name)}<br>
+      <small>${i.sku ? 'Арт. '+esc(i.sku)+' · ' : ''}${i.qty} × ${money(i.price)}</small></div>
+      <b>${money(i.sum)}</b></div>`).join('')}
+    <div class="ms-entry"><strong>Разом за товари</strong><strong>${money(order.total)}</strong></div>
+    <div>Спосіб оплати — ${esc(order.payment)}<br>Доставка — ${esc(order.carrier)}</div>
+    <small>Нефіскальний документ. Не підтверджує оплату.</small>
+    <button type="button" class="buy" id="msPrint">Друк / Зберегти PDF</button>
+  </section>`;
+}
 async function sendConfirmedOrder(payload) {
   if (!ORDER_ENDPOINT) throw new Error('Missing order endpoint');
   const controller = new AbortController();
@@ -3135,7 +3196,9 @@ $('#order').addEventListener('submit', async (e) => {
   resetBranch();
   $('#coDone').innerHTML = `<h2>Дякуємо! Замовлення ${esc(payload.id)} прийнято</h2>
     <p>${payload.nocall ? 'Ми відправимо замовлення без дзвінка.' : 'Ми зателефонуємо вам для підтвердження.'} Сума: <b>${money(payload.total)}</b>, доставка: ${esc(payload.carrier)}.</p>
+    ${orderReceipt(payload)}
     <a class="buy co-link" href="./">На головну</a>`;
+  $('#msPrint').onclick = () => window.print();
   $('#coDone').hidden = false;
   $('#coDone').focus({ preventScroll: true });
   btn.disabled = false;

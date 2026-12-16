@@ -5451,3 +5451,25 @@ dialog[open] {
   #home .finder-browse { transition: transform 130ms cubic-bezier(.23,1,.32,1); }
   #home .finder-browse:active:not(:focus-visible) { transform: scale(.97); }
 }
+
+/* Комплект та чек замовлення */
+.ms-kit label,.ms-kit select,.ms-kit button {display:block;width:100%;min-width:0}
+.ms-kit select {margin:6px 0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:inherit;text-overflow:ellipsis}
+.ms-kit option {color:#231631;background:white}
+.ms-choice {display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+.ms-choice img {width:58px;height:76px;object-fit:contain;background:white;border-radius:8px}
+.ms-choice .bundle-pr,.ms-upgrade {display:flex;gap:5px 10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.ms-upgrade {grid-column:1/-1;font-size:14px}
+.ms-upgrade small,.ms-choice small {color:inherit}
+.cart-rec-item .ms-upgrade button {width:100%;font-size:14px;font-weight:700}
+.ms-receipt {max-width:560px;margin:20px auto;padding:18px;text-align:left;background:white;color:#231631;border-radius:14px;overflow-wrap:anywhere;line-height:1.5;font-size:14px}
+.ms-receipt h3 {color:inherit;margin:0 0 6px}
+.ms-entry {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px dashed #aaa;margin-top:8px;break-inside:avoid}
+.ms-entry>:last-child {white-space:nowrap}
+.ms-receipt button {margin-top:16px;width:100%}
+@media print {
+  body:has(#coDone:not([hidden]) .ms-receipt) {background:white!important;display:block!important;margin:0!important}
+  body:has(#coDone:not([hidden]) .ms-receipt) *:has(.ms-receipt) {display:contents!important}
+  body:has(#coDone:not([hidden]) .ms-receipt) *:not(:has(.ms-receipt),.ms-receipt,.ms-receipt *) , #msPrint {display:none!important}
+  .ms-receipt {padding:0;margin:0 auto;max-width:none}
+}
