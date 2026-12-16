@@ -37,7 +37,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap&subset=cyrillic">
-  <link rel="stylesheet" href="assets/css/style.css?v=shopping-flow">
+  <link rel="stylesheet" href="assets/css/style.css?v=ms-studio-01">
 <script type="application/ld+json" id="ldProduct">{"@context":"https://schema.org","@type":"Product","name":"Силіконовий чохол Candy Full Camera для Xiaomi Redmi 15C (EU) Зелений / Dark green","sku":"83436","image":"https://itsellopt.ua/uploads/980/3275/933308/silikonovyi-cexol-candy-full-camera-dlia-xiaomi-redmi-15c-eu-zelenyi-forest-green.jpg","brand":{"@type":"Brand","name":"Epik"},"offers":{"@type":"Offer","url":"https://mobsvit.com.ua/p/00000083436_2/sylikonovyi-chokhol-candy-full-camera-dlia-xiaomi-redmi-15c-eu-zelenyi/","price":149,"priceCurrency":"UAH","availability":"https://schema.org/InStock"}}</script>
 </head>
 <body>
@@ -127,10 +127,13 @@
       <div class="ms-benefit"><span class="ms-benefit-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-4"/><rect x="3" y="11" width="4" height="7" rx="2"/><rect x="17" y="11" width="4" height="7" rx="2"/></svg></span><div><strong>Підтримка клієнтів</strong><small>Допоможемо з вибором</small></div></div>
     </section>
 
-    <a class="cu-promo" href="custom">
-      <span class="cu-promo-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="m9.5 15 2.2-2.6 1.8 1.8 1.2-1.4 1.8 2.2M10.2 8.6h.01"/></svg></span>
-      <span class="cu-promo-txt"><b>Чохол зі своїм дизайном</b><small>Завантажте фото — надрукуємо за 2 дні</small></span>
-      <span class="cu-promo-go">Створити →</span>
+    <a class="case-studio" href="custom">
+      <span class="studio-copy">
+        <strong>Чохол зі своїм <em>дизайном</em></strong>
+        <span>Додайте фото. Надрукуємо за 2 дні.</span>
+        <span class="studio-action">Створити чохол <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+      </span>
+      <img src="assets/images/custom-duo.webp" alt="" width="880" height="880" decoding="async">
     </a>
 
     <section class="finder" id="finder" aria-labelledby="finderTitle">
@@ -140,10 +143,15 @@
       </div>
       <div class="finder-box">
         <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="fq" type="search" placeholder="Наприклад: iPhone 15, Galaxy A55, Redmi Note 13" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fList" aria-autocomplete="list" aria-label="Модель телефону">
+        <input id="fq" type="search" disabled placeholder="Наприклад: iPhone 15, Galaxy A55, Redmi Note 13" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="fList" aria-autocomplete="list" aria-label="Модель телефону">
         <ul id="fList" class="finder-list" role="listbox" hidden></ul>
       </div>
+      <p class="finder-status" id="finderStatus" role="status">Завантажуємо список моделей…</p>
       <div class="finder-my" id="finderMy" hidden></div>
+      <button type="button" id="finderBrowse" class="finder-browse" aria-controls="devicePicker" aria-expanded="false" disabled hidden>
+        Обрати модель зі списку
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      </button>
     </section>
 
     <section class="device-picker" id="devicePicker" aria-labelledby="dpTitle">
@@ -175,6 +183,37 @@
         <button type="button" class="dp-go" id="fsGo" disabled>Пошук</button>
       </div>
     </section>
+
+    <script>
+      (() => {
+        const finder = document.getElementById('finder');
+        const picker = document.getElementById('devicePicker');
+        const browse = document.getElementById('finderBrowse');
+        const field = document.getElementById('fq');
+        if (!finder || !picker || !browse || !field) return;
+        const compact = matchMedia('(max-width: 768px)');
+        const example = field.placeholder;
+        let expanded = false;
+
+        function syncPicker() {
+          const open = compact.matches && expanded;
+          browse.setAttribute('aria-expanded', String(open));
+          picker.hidden = compact.matches && !open;
+        }
+        function syncLayout() {
+          browse.hidden = !compact.matches;
+          field.placeholder = compact.matches ? 'Наприклад, iPhone 15 Pro' : example;
+          syncPicker();
+        }
+
+        browse.addEventListener('click', () => {
+          expanded = !expanded;
+          syncPicker();
+        });
+        compact.addEventListener('change', syncLayout);
+        syncLayout();
+      })();
+    </script>
 
     <section class="cat-tiles" aria-labelledby="themeTitle">
       <div class="shelf-head"><h2 id="themeTitle">Добірки принтів</h2></div>
@@ -486,6 +525,6 @@
 </dialog>
 
 <script src="assets/js/catalog/models_data.js"></script>
-<script src="assets/js/app.js?v=shopping-flow" type="module"></script>
+<script src="assets/js/app.js?v=ms-studio-01" type="module"></script>
 </body>
 </html>
