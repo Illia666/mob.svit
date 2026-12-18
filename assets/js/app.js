@@ -3047,15 +3047,22 @@ let pendingCheckout = null;
 function orderReceipt(order) {
   const date = new Date(order.createdAt).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'});
   return `<section class="ms-receipt">
-    <h3>Mobil Svit · Чек замовлення</h3>
-    <div>№ ${esc(order.id)} · ${esc(date)} (Київ)</div>
-    ${order.items.map(i=>`<div class="ms-entry"><div>${esc(i.name)}<br>
-      <small>${i.sku ? 'Арт. '+esc(i.sku)+' · ' : ''}${i.qty} × ${money(i.price)}</small></div>
-      <b>${money(i.sum)}</b></div>`).join('')}
-    <div class="ms-entry"><strong>Разом за товари</strong><strong>${money(order.total)}</strong></div>
-    <div>Спосіб оплати — ${esc(order.payment)}<br>Доставка — ${esc(order.carrier)}</div>
-    <small>Нефіскальний документ. Не підтверджує оплату.</small>
-    <button type="button" class="buy" id="msPrint">Друк / Зберегти PDF</button>
+    <header class="ms-rc-head">
+      <h3>Mobil Svit</h3>
+      <div>Чек замовлення · ${esc(date)} (Київ)</div>
+    </header>
+    <div class="ms-rc-body">
+      <div class="ms-rc-id">№ ${esc(order.id)}</div>
+      ${order.items.map(i=>`<div class="ms-entry"><div><b>${esc(i.name)}</b><br>
+        <small>${i.sku ? 'Арт. '+esc(i.sku)+' · ' : ''}${i.qty} × ${money(i.price)}</small></div>
+        <b>${money(i.sum)}</b></div>`).join('')}
+      <div class="ms-rc-total"><span>Разом за товари</span><strong>${money(order.total)}</strong></div>
+      <div class="ms-rc-meta">
+        <div class="ms-rc-pay"><small>Оплата</small><b>${esc(order.payment)}</b></div>
+        <div class="ms-rc-ship"><small>Доставка</small><b>${esc(order.carrier)}</b></div>
+      </div>
+      <button type="button" class="buy" id="msPrint">Друк / Зберегти PDF</button>
+    </div>
   </section>`;
 }
 async function sendConfirmedOrder(payload) {

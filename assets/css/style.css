@@ -5462,16 +5462,35 @@ dialog[open] {
 .ms-upgrade {grid-column:1/-1;font-size:14px}
 .ms-upgrade small,.ms-choice small {color:inherit}
 .cart-rec-item .ms-upgrade button {width:100%;font-size:14px;font-weight:700}
-.ms-receipt {max-width:560px;margin:20px auto;padding:18px;text-align:left;background:white;color:#231631;border-radius:14px;overflow-wrap:anywhere;line-height:1.5;font-size:14px}
-.ms-receipt h3 {color:inherit;margin:0 0 6px}
-.ms-entry {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px dashed #aaa;margin-top:8px;break-inside:avoid}
-.ms-entry>:last-child {white-space:nowrap}
-.ms-receipt button {margin-top:16px;width:100%}
+.ms-receipt {max-width:560px;margin:20px auto;padding:0;text-align:left;background:#fff;color:#231631;border:1px solid #e3e6ec;border-radius:18px;overflow:hidden;overflow-wrap:anywhere;line-height:1.5;font-size:14px;font-family:var(--font)}
+.ms-rc-head {padding:18px 20px;color:#fff;background:linear-gradient(115deg,#ff9400 0%,#f34b08 48%,#a500b5 100%)}
+.ms-receipt .ms-rc-head h3 {margin:0;color:#fff;font-family:var(--head-1);font-weight:700;font-size:16px}
+.ms-rc-head div {margin-top:2px;font-size:12px;opacity:.92}
+.ms-rc-body {padding:18px 20px 20px}
+.ms-rc-id {font-size:11px;color:#667085}
+.ms-entry {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px dashed #b9a9c7;break-inside:avoid}
+.ms-entry:first-of-type {margin-top:0}
+.ms-entry>:last-child {white-space:nowrap;font-weight:800}
+.ms-entry small {color:#667085;font-size:12px}
+.ms-rc-total {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 0}
+.ms-rc-total span {font-weight:700}
+.ms-rc-total strong {font-family:var(--head-1);font-weight:700;font-size:20px;color:#f34b08;white-space:nowrap}
+.ms-rc-meta {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ms-rc-meta>div {border-radius:12px;padding:9px 12px}
+.ms-rc-meta small {display:block;font-size:11px}
+.ms-rc-pay {background:#fff0e4}.ms-rc-pay small {color:#bf4a00}
+.ms-rc-ship {background:#f3e8ff}.ms-rc-ship small {color:#7c3aed}
+.ms-receipt button {margin-top:14px;width:100%}
 @media print {
   body:has(#coDone:not([hidden]) .ms-receipt) {background:white!important;display:block!important;margin:0!important}
   body:has(#coDone:not([hidden]) .ms-receipt) *:has(.ms-receipt) {display:contents!important}
   body:has(#coDone:not([hidden]) .ms-receipt) *:not(:has(.ms-receipt),.ms-receipt,.ms-receipt *) , #msPrint {display:none!important}
-  .ms-receipt {padding:0;margin:0 auto;max-width:none}
+  .ms-receipt {margin:0 auto;max-width:none;border:0;border-radius:0}
+  .ms-rc-head {background:#fff!important;color:#231631!important;padding:0 0 10px;border-bottom:2px solid #231631}
+  .ms-receipt .ms-rc-head h3 {color:#231631}
+  .ms-rc-body {padding:12px 0 0}
+  .ms-rc-total strong {color:#231631}
+  .ms-rc-pay,.ms-rc-ship {background:none;border:1px solid #b9a9c7}
 }
 
 /* Персоналізовані чохли */
