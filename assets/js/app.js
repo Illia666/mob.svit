@@ -2878,6 +2878,51 @@ $('#coShop').addEventListener('click', () => { clearFilters(); });
 /* ====================================================================
    Оформлення замовлення (Нова пошта / Укрпошта → Google Таблиця)
    ==================================================================== */
+// Nova Poshta: one standard parcel up to 2 kg, sent from Odesa.
+let npPlace = null;
+function npEstimate(total, city, branch, payment, place) {
+  const label = city.trim().toLowerCase();
+  const selected = place?.value === city ? place : null;
+  const name = (selected?.name || label).toLowerCase().replace(/^(?:місто|м)\.?\s+/u,'').split(',')[0].trim();
+  const kind = (selected?.kind?.trim() || label).toLowerCase();
+  const rural = /^(?:село|селище|смт|с-ще|с|сел)(?:[.\s]|$)/u.test(kind) || name === 'казанка';
+  const urban = /^(?:місто|м)(?:[.\s]|$)/u.test(kind) || ['одеса','київ','львів'].includes(name);
+  const cod = payment === 'Післяплата' && total > 0 ? 2000 + Math.round(total * 2) : 0;
+  const base = rural ? 120 : !urban ? null : name === 'одеса' ? 70 : 90;
+  const delivery = base == null ? null : base + (/поштомат|почтомат/iu.test(branch) ? 10 : 0);
+  const exact = Math.round(total * 100) + delivery * 100 + cod;
+  const rounded = Math.ceil(exact / 500) * 500;
+  return { delivery, fee: cod / 100, rounding: delivery == null ? 0 : (rounded - exact) / 100,
+    payable: delivery == null ? null : rounded / 100 };
+}
+function currentEstimate(total) {
+  return carrierNP() ? npEstimate(total, $('#oCity').value, $('#oBranch').value, $('#oPay').value, npPlace) : null;
+}
+function costRow(label, value) {
+  return '<div style="display:flex;justify-content:space-between;gap:8px;margin:6px 0;font-size:14px"><span>'+label+'</span><b>'+value+'</b></div>';
+}
+function estimateRows(q, receipt = false) {
+  if (q.delivery == null) return costRow('Доставка', receipt ? 'за тарифами перевізника' : 'Виберіть населений пункт зі списку');
+  return costRow('Доставка', money(Math.round((q.delivery + q.fee + q.rounding) * 100) / 100));
+}
+function updateEstimate() {
+  const total = cartTotal(), q = currentEstimate(total);
+  const ship = $('#coSum .co-ship'), sum = $('#sumTotal'), buttonSum = $('#coSubmitTotal');
+  let box = $('#npEstimate');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'npEstimate';
+    box.setAttribute('aria-live','polite');
+    ship.after(box);
+  }
+  ship.querySelector('span').textContent = q ? 'Товари' : 'Доставка';
+  ship.querySelector('b').textContent = q ? money(total) : 'за тарифами перевізника';
+  box.innerHTML = q && total ? estimateRows(q) : '';
+  const known = q?.payable != null && total > 0;
+  sum.parentNode.querySelector('span').textContent = known ? 'Загальна вартість' : 'За товари';
+  buttonSum.parentNode.firstChild.textContent = known ? 'Загальна вартість ' : 'До сплати за товари ';
+  sum.textContent = buttonSum.textContent = money(known ? q.payable : total);
+}
 function renderSummary() {
   const empty = !cart.length;
   const free = promoFree();
@@ -2887,8 +2932,8 @@ function renderSummary() {
       <div class="sum-name"><span>${esc(p.orderName || p.u)}</span><button type="button" class="sum-del" data-del="${n}" aria-label="Видалити">🗑</button></div>${designEditHTML(p)}
       <div class="sum-meta"><div>${qtyHTML(i, n)}<small>${unitHTML(i, p, free.get(i) || 0)} × ${i.qty}</small></div><b>${money(lineSum(i, free))}</b></div></div>`;
   }).join('');
-  $('#sumTotal').textContent = money(cartTotal());
-  $('#coSubmitTotal').textContent = money(cartTotal());
+  updateEstimate();
+
   const done = !$('#coDone').hidden;
   $('#order').hidden = empty || done;
   $('#coSum').hidden = empty || done;
@@ -3015,20 +3060,23 @@ function resetBranch() {
   $('#oBranch').value = '';
   resetBranchSuggestions();
 }
-$('#oCity').addEventListener('input', () => { cityRef = ''; resetBranch(); });
+$('#oCity').addEventListener('input', () => { cityRef = ''; npPlace = null; resetBranch(); updateEstimate(); });
+$('#oBranch').addEventListener('input', updateEstimate);
+$('#oPay').addEventListener('change', updateEstimate);
+$('#oCarrier').addEventListener('change', updateEstimate);
 autocomplete($('#oCity'), async (q) => {
   if (!NOVA_POSHTA_KEY || q.length < 2) return null;
   const data = await npCall('Address', 'searchSettlements', { CityName: q, Limit: 10 });
   return (data[0]?.Addresses || []).filter((x) => x.DeliveryCity)
-    .map((x) => ({ value: x.Present, label: x.Present, ref: x.DeliveryCity }));
-}, (x) => { cityRef = x.ref; resetBranch(); });
+    .map((x) => ({ value: x.Present, label: x.Present, ref: x.DeliveryCity, name: x.MainDescription, kind: x.SettlementTypeCode || x.SettlementTypeDescription || x.Present }));
+}, (x) => { cityRef = x.ref; npPlace = x; resetBranch(); updateEstimate(); });
 
 const resetBranchSuggestions = autocomplete($('#oBranch'), async (q) => {
   if (!NOVA_POSHTA_KEY || !carrierNP()) return null;
   if (!cityRef) throw userErr('Спочатку виберіть місто зі списку підказок');
   const data = await npCall('AddressGeneral', 'getWarehouses', { CityRef: cityRef, FindByString: q, Language: 'UA', Limit: 30 });
   return data.map((w) => ({ value: w.Description, label: w.Description }));
-});
+}, updateEstimate);
 
 async function sendOrder(payload) {
   const init = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) };
@@ -3056,7 +3104,9 @@ function orderReceipt(order) {
       ${order.items.map(i=>`<div class="ms-entry"><div><b>${esc(i.name)}</b><br>
         <small>${i.sku ? 'Арт. '+esc(i.sku)+' · ' : ''}${i.qty} × ${money(i.price)}</small></div>
         <b>${money(i.sum)}</b></div>`).join('')}
-      <div class="ms-rc-total"><span>Разом за товари</span><strong>${money(order.total)}</strong></div>
+      ${costRow('Товари', money(order.total))}
+      ${order.shippingEstimate ? estimateRows(order.shippingEstimate, true) : ''}
+      ${order.shippingEstimate?.payable != null ? '<div class="ms-rc-total"><span>Загальна вартість</span><strong>'+money(order.shippingEstimate.payable)+'</strong></div>' : ''}
       <div class="ms-rc-meta">
         <div class="ms-rc-pay"><small>Оплата</small><b>${esc(order.payment)}</b></div>
         <div class="ms-rc-ship"><small>Доставка</small><b>${esc(order.carrier)}</b></div>
@@ -3155,7 +3205,7 @@ $('#order').addEventListener('submit', async (e) => {
     name, phone: '+380' + digits, nocall: !!fd.get('nocall'),
     carrier: fd.get('carrier'), city, branch, payment: fd.get('payment'),
     comment: String(fd.get('comment') || '').trim(),
-    items, total: cartTotal()
+    items, total: cartTotal(), shippingEstimate: currentEstimate(cartTotal())
   };
   const signature = JSON.stringify(details);
   if (pendingCheckout && pendingCheckout.signature !== signature) {
@@ -3199,10 +3249,11 @@ $('#order').addEventListener('submit', async (e) => {
     save();
   }
   f.reset();
+  npPlace = null;
   cityRef = '';
   resetBranch();
   $('#coDone').innerHTML = `<h2>Дякуємо! Замовлення ${esc(payload.id)} прийнято</h2>
-    <p>${payload.nocall ? 'Ми відправимо замовлення без дзвінка.' : 'Ми зателефонуємо вам для підтвердження.'} Сума: <b>${money(payload.total)}</b>, доставка: ${esc(payload.carrier)}.</p>
+    <p>${payload.nocall ? 'Ми відправимо замовлення без дзвінка.' : 'Ми зателефонуємо вам для підтвердження.'}</p>
     ${orderReceipt(payload)}
     <a class="buy co-link" href="./">На головну</a>`;
   $('#msPrint').onclick = () => window.print();
