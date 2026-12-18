@@ -5480,6 +5480,13 @@ dialog[open] {
 .ms-rc-meta small {display:block;font-size:11px}
 .ms-rc-pay {background:#fff0e4}.ms-rc-pay small {color:#bf4a00}
 .ms-rc-ship {background:#f3e8ff}.ms-rc-ship small {color:#7c3aed}
+.ms-entry .ms-rc-name {flex:1;min-width:0}
+.ms-entry {align-items:center}
+.ms-rc-img {width:44px;height:88px;object-fit:cover;border-radius:8px;border:1px solid #e3e6ec;flex:none;background:#f3f4f7}
+.ms-rc-to {display:grid;gap:2px;margin-top:10px;border-radius:12px;padding:10px 12px;background:#f3f4f7;font-size:13px}
+.ms-rc-to small {font-size:11px;color:#667085}
+.ms-rc-to span {color:#667085}
+.ms-rc-thanks {margin:16px 0 0;text-align:center;font-weight:700;font-size:13px;color:#7c3aed}
 .ms-receipt button {margin-top:14px;width:100%}
 @media print {
   body:has(#coDone:not([hidden]) .ms-receipt) {background:white!important;display:block!important;margin:0!important}
@@ -5490,7 +5497,8 @@ dialog[open] {
   .ms-receipt .ms-rc-head h3 {color:#231631}
   .ms-rc-body {padding:12px 0 0}
   .ms-rc-total strong {color:#231631}
-  .ms-rc-pay,.ms-rc-ship {background:none;border:1px solid #b9a9c7}
+  .ms-rc-pay,.ms-rc-ship,.ms-rc-to {background:none;border:1px solid #b9a9c7}
+  .ms-rc-thanks {color:#231631}
 }
 
 /* Персоналізовані чохли */

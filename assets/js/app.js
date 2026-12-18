@@ -3094,6 +3094,12 @@ async function sendOrder(payload) {
 let pendingCheckout = null;
 function orderReceipt(order) {
   const date = new Date(order.createdAt).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'});
+  const designOf = (id) => (order.designs || []).find((d) => d.id === id);
+  const thumb = (i) => {
+    const d = i.design && designOf(i.design);
+    const b64 = d && String(d.preview || '').replace(/[^A-Za-z0-9+/=]/g, '');
+    return b64 ? `<img class="ms-rc-img" src="data:image/jpeg;base64,${b64}" alt="Ваш дизайн чохла" width="44" height="88">` : '';
+  };
   return `<section class="ms-receipt">
     <header class="ms-rc-head">
       <h3>Mobil Svit</h3>
@@ -3101,7 +3107,7 @@ function orderReceipt(order) {
     </header>
     <div class="ms-rc-body">
       <div class="ms-rc-id">№ ${esc(order.id)}</div>
-      ${order.items.map(i=>`<div class="ms-entry"><div><b>${esc(i.name)}</b><br>
+      ${order.items.map(i=>`<div class="ms-entry">${thumb(i)}<div class="ms-rc-name"><b>${esc(i.name)}</b><br>
         <small>${i.sku ? 'Арт. '+esc(i.sku)+' · ' : ''}${i.qty} × ${money(i.price)}</small></div>
         <b>${money(i.sum)}</b></div>`).join('')}
       ${costRow('Товари', money(order.total))}
@@ -3111,6 +3117,13 @@ function orderReceipt(order) {
         <div class="ms-rc-pay"><small>Оплата</small><b>${esc(order.payment)}</b></div>
         <div class="ms-rc-ship"><small>Доставка</small><b>${esc(order.carrier)}</b></div>
       </div>
+      <div class="ms-rc-to">
+        <small>Отримувач</small>
+        <b>${esc(order.name)}</b>
+        <span>${esc(order.phone)}</span>
+        <span>${esc(order.city)}, ${esc(order.branch)}</span>
+      </div>
+      <p class="ms-rc-thanks">Дякуємо, що обрали Mobil Svit</p>
       <button type="button" class="buy" id="msPrint">Друк / Зберегти PDF</button>
     </div>
   </section>`;
