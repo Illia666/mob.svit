@@ -112,6 +112,7 @@
 <main id="main">
   <!-- ГОЛОВНА -->
   <section id="home" aria-label="Головна">
+    <script>if (location.pathname.replace(/\/+$/, '/') !== new URL(document.baseURI).pathname.replace(/\/+$/, '/') || location.hash.startsWith('#/')) document.getElementById('home').hidden = true;</script>
     <h1 class="sr">Mobil Svit — аксесуари для смартфонів</h1>
     <div class="hero">
       <aside class="hero-cat" id="heroCat" aria-label="Категорії"></aside>
